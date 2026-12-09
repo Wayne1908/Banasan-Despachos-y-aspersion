@@ -109,23 +109,16 @@ const vLeft=fechaHdr&&fincaHdr&&vSegs.filter(v=>v.x>fechaHdr.vx&&v.x<fincaHdr.vx
 const vRight=fincaHdr&&nextHdr&&vSegs.filter(v=>v.x>fincaHdr.vx&&v.x<nextHdr.vx).sort((a,b)=>(b.y2-b.y1)-(a.y2-a.y1))[0];
 const fxMin=vLeft?vLeft.x-2:(fechaHdr&&fincaHdr?(fechaHdr.vx+fincaHdr.vx)/2:(fincaHdr?fincaHdr.vx-95:160));
 const fxMax=vRight?vRight.x+2:(fincaHdr&&nextHdr?(fincaHdr.vx+nextHdr.vx)/2:(fincaHdr?fincaHdr.vx+145:360));
-const allYs=hSegs.filter(s=>s.x1<=fxMin-25&&s.x2>=fxMin-5).map(s=>s.y).sort((a,b)=>a-b);
-const cutYs=[];let last=-1e9;allYs.forEach(y=>{if(y-last>3){cutYs.push(y);last=y}});
 const dayRe=/^(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO)\s*,\s*(\d{1,2})\s+DE\s+([A-Z]+)(?:\s+DE\s+(202\d))?/i;
 const leftItems=items.filter(it=>it.vx<fxMin);
-let boxes=[];
-if(cutYs.length>=2){for(let j=0;j<cutYs.length-1;j++){const yTop=cutYs[j],yBottom=cutYs[j+1];
-const cellItems=leftItems.filter(it=>it.vy>=yTop-2&&it.vy<=yBottom+2).sort((a,b)=>Math.abs(a.vy-b.vy)<5?a.vx-b.vx:a.vy-b.vy);
-const txt=norm(cellItems.map(x=>x.str).join(' ')).replace(/\s*,\s*/g,', ').replace(/\s+/g,' ').trim();
-const m=txt.match(dayRe);if(m)boxes.push({d:m[1],dd:+m[2],mm:meses[m[3]],yy:m[4]?+m[4]:docYr,yTop,yBottom,cy:(yTop+yBottom)/2})}}
-if(!boxes.length){const days=clusterY(leftItems,16).map(g=>{const arr=g.items.sort((a,b)=>Math.abs(a.vy-b.vy)<5?a.vx-b.vx:a.vy-b.vy);
-const txt=norm(arr.map(x=>x.str).join(' ')).replace(/\s*,\s*/g,', ').replace(/\s+/g,' ').trim();return {m:txt.match(dayRe),vy:(g.y0+g.yLast)/2}}).filter(x=>x.m);
-boxes=days.map((x,idx)=>({d:x.m[1],dd:+x.m[2],mm:meses[x.m[3]],yy:x.m[4]?+x.m[4]:docYr,yTop:idx>0?(days[idx-1].vy+x.vy)/2:-1e9,yBottom:idx<days.length-1?(x.vy+days[idx+1].vy)/2:1e9,cy:x.vy}))}
+const days=clusterY(leftItems,14).map(g=>{const arr=g.items.sort((a,b)=>Math.abs(a.vy-b.vy)<5?a.vx-b.vx:a.vy-b.vy);
+const txt=norm(arr.map(x=>x.str).join(' ')).replace(/\s*,\s*/g,', ').replace(/\s+/g,' ').trim();return {m:txt.match(dayRe),yTop:g.y0-4}}).filter(x=>x.m);
+const boxes=days.map((x,idx)=>({d:x.m[1],dd:+x.m[2],mm:meses[x.m[3]],yy:x.m[4]?+x.m[4]:docYr,yTop:x.yTop,yBottom:idx<days.length-1?days[idx+1].yTop:1e9}));
 let wkNum=(boxes.length&&boxes[0].mm!==undefined)?isoWk(boxes[0].dd,boxes[0].mm,boxes[0].yy):null;
 if(!wkNum){const wm=cleanNoVig.match(/SEMANA\s*[:\-]?\s*(\d{1,2})\b/);if(wm)wkNum=+wm[1]}
 if(wkNum)text+=`SEM ${wkNum}\n`;
 if(boxes.length){const lines=clusterY(items.filter(it=>it.vx>=fxMin&&it.vx<=fxMax),4).map(g=>({vy:(g.y0+g.yLast)/2,t:g.items.sort((a,b)=>a.vx-b.vx).map(x=>x.str).join(' ')})).filter(r=>!/(TOTAL|SISTEMA DE GESTION|RECOMENDACIONES|FINCA|PERIODO)/i.test(norm(r.t)));
-lines.forEach(r=>{const hit=boxes.find(b=>r.vy>=b.yTop-2&&r.vy<=b.yBottom+2)||boxes.reduce((a,b)=>Math.abs(b.cy-r.vy)<Math.abs(a.cy-r.vy)?b:a);text+=`${hit.d} ${r.t}\n`})}
+lines.forEach(r=>{const hit=boxes.find(b=>r.vy>=b.yTop&&r.vy<b.yBottom)||boxes[0];text+=`${hit.d} ${r.t}\n`})}
 else{text+=sortedTxt+'\n'}
 if(img){const v=p.getViewport({scale:2.2});const c=document.createElement('canvas');c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;blobs.push(await new Promise(r=>c.toBlob(r,'image/png')))}}
 return {text,blobs}}
@@ -145,14 +138,14 @@ const isPdf=f=>/\.pdf$/i.test(f.name);
 
 const aspPrompt=t=>`Analiza con máxima precisión visual estas imágenes de un Programa de Aspersión Semanal de fincas bananeras.
 Puede venir en dos formatos:
-1) Reporte por empresa fumigadora (columnas FECHA a la izquierda con celdas combinadas verticalmente, y FINCA a la derecha). Mira con cuidado las líneas horizontales de los bordes de cada celda combinada en la columna FECHA para saber exactamente qué fecha corresponde a cada fila de FINCA.
+1) Reporte por empresa fumigadora (columnas FECHA a la izquierda y FINCA a la derecha). ¡ATENCIÓN MUY IMPORTANTE SOBRE LA COLUMNA FECHA!: En este formato cada fecha aparece escrita en la PRIMERA fila de su bloque (ej: "martes, 15 de diciembre de 2026" en la misma fila que "LAS CAROLINAS") y las filas siguientes debajo tienen la celda de FECHA en blanco ("ANGELES" debajo sigue siendo martes 15; "VIJAGUAL" y "VIJAGUAL BUFFER" debajo de "miércoles, 16" siguen siendo miércoles 16; "ARENAL" debajo de "viernes, 18" sigue siendo viernes 18; "EL RUBI" debajo de "sábado, 19" sigue siendo sábado 19). NUNCA asignes una fila con fecha en blanco al día siguiente: arrastra siempre hacia abajo la última fecha escrita encima hasta que aparezca una nueva fecha.
 2) Matriz semanal (columnas SEMANAS, LUNES, MARTES, MIERCOLES, JUEVES, VIERNES, SABADO, DOMINGO).
 
 Responde ÚNICAMENTE un arreglo JSON válido con este esquema exacto:
-[{"date":"YYYY-MM-DD","week":45,"day":"VIERNES","farm":"NOMBRE EXACTO DE LA CELDA FINCA"}]
+[{"date":"YYYY-MM-DD","week":51,"day":"MARTES","farm":"NOMBRE EXACTO DE LA CELDA FINCA"}]
 
 Reglas estrictas:
-- Si la fila tiene una fecha visible (ej: "viernes, 6 de noviembre de 2026"), pon "date":"2026-11-06" (ignora la fecha de "Vigencia" del pie/encabezado del formato). Si no hay fecha visible, pon "date":null.
+- Si la fila tiene una fecha visible arriba en su bloque (ej: "martes, 15 de diciembre de 2026"), pon "date":"2026-12-15" (ignora la fecha de "Vigencia" del pie/encabezado del formato). Si no hay fecha visible, pon "date":null.
 - En "day" escribe el día en mayúsculas sin tildes: LUNES, MARTES, MIERCOLES, JUEVES, VIERNES, SABADO o DOMINGO.
 - En "farm" copia TEXTUALMENTE el nombre de la celda FINCA sin recortarlo ni abreviarlo (por ejemplo, si dice "EMPREBANCOOP CEIBA" o "COOMULBANANO VIJAGUAL", escríbelo completo; si dice "LAS MERCEDES A", escríbelo completo).
 - No omitas ninguna fila de ninguna página ni inventes datos.${t?'\n\nTexto auxiliar:\n'+t.slice(0,4000):''}`;
