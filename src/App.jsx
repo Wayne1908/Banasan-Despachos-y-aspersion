@@ -34,6 +34,7 @@ const mkWeeks=(s,count=52,year=null)=>Array.from({length:count},(_,i)=>({n:i+1,s
 const wl=w=>`SEM ${w.n}: ${fR(w.start)} - ${fR(addD(w.start,6))}`;
 const bdg=f=>ORG.includes(f)?'bg-emerald-100 text-emerald-800':'bg-sky-100 text-sky-800';
 const fmtN=n=>Number(n||0).toLocaleString('es-CO');
+const colLet=n=>{let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
 
 const IC={upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
 download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
@@ -89,7 +90,6 @@ function makeChartPng(rows,title){
     x.fillText(lbl,cx,padT+ch+18);
   });
   x.strokeStyle='#475569';x.beginPath();x.moveTo(padL,padT+ch);x.lineTo(padL+cw,padT+ch);x.stroke();
-  // Leyenda
   const lx=padL+cw+22,ly=padT+ch/2-18;
   x.fillStyle='#2C5B85';x.fillRect(lx,ly,12,12);
   x.fillStyle='#0f172a';x.font='12px Calibri, sans-serif';x.textAlign='left';x.fillText('CANT. OC',lx+18,ly+10);
@@ -177,7 +177,7 @@ const [tab,setTab]=useState('carga');
 const [weeks,setWeeks]=useState([]),[activeYr,setActiveYr]=useState(2026),[numWks,setNumWks]=useState(52),[calendars,setCalendars]=useState({});
 const [restr,setRestr]=useState({}),[calF,setCalF]=useState([]),[aspF,setAspF]=useState([]);
 const [provs,setProvs]=useState([]),[ap,setAp]=useState(''),[newP,setNewP]=useState(null),[desp,setDesp]=useState({}),[conf,setConf]=useState(0),[edP,setEdP]=useState(null),[delP,setDelP]=useState(false);
-const [ocs,setOcs]=useState([]); // [{id,prov,oc,finca,cant}]
+const [ocs,setOcs]=useState([]);
 const [ocSub,setOcSub]=useState('pend'),[selOc,setSelOc]=useState(''),[ocForm,setOcForm]=useState({oc:'',finca:'',cant:''}),[ocMsg,setOcMsg]=useState('');
 const [flt,setFlt]=useState(''),[onlyB,setOnlyB]=useState(false),[form,setForm]=useState({w:'',d:'0',placa:'',oc:'',btos:'',finca:''});
 const [err,setErr]=useState(''),[ok,setOk]=useState(''),[toast,setToast]=useState(''),[yr,setYr]=useState(2026);
@@ -306,7 +306,7 @@ setOcs(a=>a.map(x=>x.prov===ap?{...x,prov:n}:x));
 setAp(n);setEdP(null)};
 const delProv=()=>{const r=safeProvs.filter(x=>x!==ap);setProvs(r);setDesp(s=>{const {[ap]:_x,...rest}=s;return rest});setOcs(a=>a.filter(x=>x.prov!==ap));setAp(r[0]||'');setDelP(false);setErr('');setOk('')};
 
-/* ---- Cálculo automático de Control de Órdenes de Compra (OC) POR PROVEEDOR ---- */
+/* ---- Control de Órdenes de Compra (OC) POR PROVEEDOR ---- */
 const addOcItem=()=>{
 if(!ap){setOcMsg('Primero crea o selecciona un proveedor.');return}
 const oc=ocForm.oc.trim(),finca=ocForm.finca,cant=+ocForm.cant;
@@ -365,13 +365,13 @@ ${delP&&html`<span key="prov-del" class="flex items-center gap-2 text-sm bg-red-
 ${newP===null?html`<button key="prov-new-btn" onClick=${()=>{setNewP('');setEdP(null);setDelP(false)}} class="flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-bold border-2 border-dashed" style=${{color:BLUE,borderColor:BLUE}}>${Ic('plus',14)} Nuevo Proveedor</button>`
 :html`<span key="prov-new-form" class="flex gap-1"><input autoFocus placeholder="Nombre del proveedor" value=${newP} onChange=${e=>setNewP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')addProv();if(e.key==='Escape')setNewP(null)}} class=${sel}/><button onClick=${addProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:BLUE}}>Guardar</button><button onClick=${()=>setNewP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}</div>`;
 
-/* ---- Exportar Excel completo (6 pestañas + gráfica real en TABLERO) ---- */
+/* ---- Exportar Excel completo (6 pestañas, flechita desplegable en TABLERO!C3, fórmulas reales, autofiltros y gráfica) ---- */
 async function exportX(){try{
 const wb=new ExcelJS.Workbook();const th={style:'thin',color:{argb:'FF000000'}},med={style:'medium',color:{argb:'FF000000'}},bd={top:th,left:th,bottom:th,right:th};
 const put=(ws,r,c,v,o={})=>{const x=ws.getCell(r,c);x.value=v;x.border=o.bt?{top:th,bottom:med,left:th,right:th}:bd;x.alignment={horizontal:o.l?'left':'center',vertical:'middle',wrapText:true};x.font={name:'Calibri',size:o.sz||11,bold:!!o.b,color:{argb:o.col||'FF000000'}};if(o.bg)x.fill={type:'pattern',pattern:'solid',fgColor:{argb:o.bg}};if(o.nf)x.numFmt=o.nf};
 const G='FFD9D9D9',Y='FFFFFF00',DKA='FF2C4A63',PND='FFFFF2CC',OKC='FFE2EFDA',TOTBG='FFEDF2F7';
 
-// Hoja 1: Despachos
+// Hoja 1: Programacion_Despachos
 const w1=wb.addWorksheet('Programacion_Despachos');w1.getColumn(1).width=8;
 for(let d=0;d<5;d++){[10,10,8,23].forEach((w,i)=>w1.getColumn(2+d*4+i).width=w);for(let i=0;i<4;i++)put(w1,2,2+d*4+i,null,{b:1,bg:Y});w1.mergeCells(2,2+d*4,2,5+d*4);w1.getCell(2,2+d*4).value=D[d]}
 for(let c=1;c<=21;c++)put(w1,1,c,null,{b:1,bg:'FF0054A6',col:'FFFFFFFF',sz:12});w1.mergeCells(1,1,1,21);w1.getCell(1,1).value=`PROGRAMACIÓN DE DESPACHOS (${provLabel}) - AÑO ${activeYr}`;w1.getRow(1).height=24;put(w1,2,1,null);w1.getRow(2).height=18;
@@ -382,7 +382,7 @@ w1.getRow(r).height=32;const top=r+1;
 for(let i=0;i<n;i++){put(w1,top+i,1,null,{b:1});for(let d=0;d<5;d++){const e=getDesp(dm,w.n,d)[i]||{};const bv=e.btos!==undefined&&e.btos!==''&&!isNaN(+e.btos)?+e.btos:(e.btos||null);put(w1,top+i,2+d*4,e.placa||null,{l:1});put(w1,top+i,3+d*4,e.oc||null,{b:1});put(w1,top+i,4+d*4,bv,{b:1,nf:'#,##0'});put(w1,top+i,5+d*4,e.finca||null,{b:1,l:1})}}
 w1.mergeCells(top,1,top+n-1,1);w1.getCell(top,1).value=w.n;r=top+n});
 
-// Hoja 2: Aspersión
+// Hoja 2: Programa_Aspersion
 const w2=wb.addWorksheet('Programa_Aspersion');[12,18,18,18,18,18,18,18].forEach((w,i)=>w2.getColumn(i+1).width=w);
 for(let c=1;c<=8;c++)put(w2,1,c,null,{b:1,bg:'FF0054A6',col:'FFFFFFFF',sz:12});w2.mergeCells('A1:H1');w2.getCell('A1').value=`PROGRAMA DE ASPERSIÓN SEMANAL - ${activeYr}`;w2.getRow(1).height=24;
 ['SEMANAS',...D].forEach((h,i)=>put(w2,2,i+1,h,{b:1,bg:Y}));
@@ -390,59 +390,96 @@ let q=3;weeks.forEach(w=>{const n=Math.max(0,...D.map((_,d)=>getRestr(w.n,d).len
 w2.autoFilter='A2:H2';
 
 const sCols=activeSemLabels.length?activeSemLabels:['ENTREGAS'];
+const entColIdx=4+sCols.length;
+const entColLet=colLet(entColIdx);
+const pctColLet=colLet(entColIdx+1);
+const pendColLet=colLet(entColIdx+2);
+const ordColLet=colLet(entColIdx+3);
+const lastSemLet=colLet(3+sCols.length);
+const maxHistRow=Math.max(3,2+ocHist.length);
 
 // Hoja 3: PENDIENTES
 const w3=wb.addWorksheet('PENDIENTES');
 const hdr3=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND'];
 hdr3.forEach((_,i)=>w3.getColumn(i+1).width=i===1?22:14);
-for(let c=1;c<=hdr3.length;c++)put(w3,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});w3.mergeCells(1,1,1,hdr3.length);w3.getCell(1,1).value=`ÓRDENES DE COMPRA (OC) PENDIENTES - ${provLabel}`;w3.getRow(1).height=26;
+for(let c=1;c<=hdr3.length;c++)put(w3,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});w3.mergeCells(1,1,1,hdr3.length);w3.getCell(1,1).value=`ÓRDENES DE COMPRA (OC) DISPONIBLES / PENDIENTES - ${provLabel}`;w3.getRow(1).height=26;
 hdr3.forEach((h,i)=>put(w3,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));w3.getRow(2).height=28;
 ocPend.forEach((row,idx)=>{const rn=3+idx;
 put(w3,rn,1,row.oc);put(w3,rn,2,row.finca,{l:1});put(w3,rn,3,row.cant,{nf:'#,##0'});
 sCols.forEach((sl,si)=>put(w3,rn,4+si,row.bySem[sl]||0,{nf:'#,##0'}));
-put(w3,rn,4+sCols.length,row.delivered,{nf:'#,##0'});put(w3,rn,5+sCols.length,row.pct/100,{nf:'0%'});put(w3,rn,6+sCols.length,row.pend,{b:1,bg:PND,nf:'#,##0'});});
+put(w3,rn,entColIdx,row.delivered,{nf:'#,##0'});put(w3,rn,entColIdx+1,row.pct/100,{nf:'0%'});put(w3,rn,entColIdx+2,row.pend,{b:1,bg:PND,nf:'#,##0'});});
 const tr3=3+ocPend.length;
 put(w3,tr3,1,'',{bg:TOTBG,bt:1});put(w3,tr3,2,'TOTAL PENDIENTE:',{b:1,bg:TOTBG,bt:1});put(w3,tr3,3,totPend.cant,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
 sCols.forEach((sl,si)=>put(w3,tr3,4+si,totPend.bySem[sl]||0,{b:1,bg:TOTBG,nf:'#,##0',bt:1}));
-put(w3,tr3,4+sCols.length,totPend.delivered,{b:1,bg:TOTBG,nf:'#,##0',bt:1});put(w3,tr3,5+sCols.length,totPend.pct/100,{b:1,bg:TOTBG,nf:'0%',bt:1});put(w3,tr3,6+sCols.length,totPend.pend,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
+put(w3,tr3,entColIdx,totPend.delivered,{b:1,bg:TOTBG,nf:'#,##0',bt:1});put(w3,tr3,entColIdx+1,totPend.pct/100,{b:1,bg:TOTBG,nf:'0%',bt:1});put(w3,tr3,entColIdx+2,totPend.pend,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
 
-// Hoja 4: TABLERO + GRÁFICA
+// Hoja 4: TABLERO (con flechita desplegable en C3, fórmulas dinámicas y gráfica)
 const w4=wb.addWorksheet('TABLERO');
 const hdr4=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND'];
+const maxRows4=Math.max(1,...uniqueOcs.map(o=>ocHist.filter(x=>x.oc===o).length),5);
 hdr4.forEach((_,i)=>w4.getColumn(i+1).width=i===1?22:14);
-for(let c=1;c<=hdr4.length;c++)put(w4,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});w4.mergeCells(1,1,1,hdr4.length);w4.getCell(1,1).value=`CONSULTA INDIVIDUAL POR OC: ${curSelOc||'TODAS'} - ${provLabel}`;w4.getRow(1).height=26;
-hdr4.forEach((h,i)=>put(w4,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));w4.getRow(2).height=28;
-ocTableroRows.forEach((row,idx)=>{const rn=3+idx;
-put(w4,rn,1,row.oc);put(w4,rn,2,row.finca,{l:1});put(w4,rn,3,row.cant,{nf:'#,##0'});
-sCols.forEach((sl,si)=>put(w4,rn,4+si,row.bySem[sl]||0,{nf:'#,##0'}));
-put(w4,rn,4+sCols.length,row.delivered,{nf:'#,##0'});put(w4,rn,5+sCols.length,row.pct/100,{nf:'0%'});put(w4,rn,6+sCols.length,row.pend,{b:1,bg:row.pend>0?PND:OKC,col:row.pend>0?'FF000000':'FF006100',nf:'#,##0'});});
-const tr4=3+ocTableroRows.length;
-put(w4,tr4,1,'',{bg:TOTBG,bt:1});put(w4,tr4,2,'TOTAL:',{b:1,bg:TOTBG,bt:1});put(w4,tr4,3,totTab.cant,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
-sCols.forEach((sl,si)=>put(w4,tr4,4+si,totTab.bySem[sl]||0,{b:1,bg:TOTBG,nf:'#,##0',bt:1}));
-put(w4,tr4,4+sCols.length,totTab.delivered,{b:1,bg:TOTBG,nf:'#,##0',bt:1});put(w4,tr4,5+sCols.length,totTab.pct/100,{b:1,bg:TOTBG,nf:'0%',bt:1});put(w4,tr4,6+sCols.length,totTab.pend,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
+for(let c=1;c<=hdr4.length;c++)put(w4,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});
+w4.mergeCells(1,1,1,hdr4.length);w4.getCell(1,1).value=`CONSULTA INDIVIDUAL POR OC (USANDO LA FLECHITA) - ${provLabel}`;w4.getRow(1).height=26;
+w4.getRow(2).height=8;
+w4.mergeCells('A3:B3');
+const a3=w4.getCell('A3');a3.value='SELECCIONE OC (clic en flecha →):';a3.font={name:'Calibri',size:11,bold:true};a3.alignment={horizontal:'right',vertical:'middle'};a3.border=bd;
+const cSel=w4.getCell('C3');cSel.value=curSelOc||(uniqueOcs[0]||'');cSel.font={name:'Calibri',size:12,bold:true};cSel.alignment={horizontal:'center',vertical:'middle'};cSel.fill={type:'pattern',pattern:'solid',fgColor:{argb:PND}};cSel.border={top:med,bottom:med,left:med,right:med};
+if(uniqueOcs.length>0)cSel.dataValidation={type:'list',allowBlank:false,showDropDown:false,formulae:[`=LISTA_OC!$A$3:$A$${2+listaOc.length}`]};
+w4.getCell('D3').value='Usa la flechita para ver el detalle de una sola OC';w4.getCell('D3').font={name:'Calibri',size:10,italic:true,color:{argb:'FF64748B'}};w4.getCell('D3').alignment={vertical:'middle'};w4.getRow(3).height=24;
+w4.getRow(4).height=8;
+hdr4.forEach((h,i)=>put(w4,5,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));w4.getRow(5).height=28;
+for(let idx=0;idx<maxRows4;idx++){
+  const rn=6+idx,occ=idx+1;
+  const cA=w4.getCell(rn,1);cA.value={formula:`=IFERROR(IF(COUNTIF(HISTORIAL!$A$3:$A$${maxHistRow},$C$3)>=${occ},$C$3,""),"")`};cA.border=bd;cA.alignment={horizontal:'center',vertical:'middle'};cA.font={name:'Calibri',size:11};
+  const cB=w4.getCell(rn,2);cB.value={formula:`=IF($A${rn}="","",IFERROR(INDEX(HISTORIAL!$B$3:$B$${maxHistRow},SMALL(IF(HISTORIAL!$A$3:$A$${maxHistRow}=$C$3,ROW(HISTORIAL!$A$3:$A$${maxHistRow})-2),${occ})),""))`};cB.border=bd;cB.alignment={horizontal:'left',vertical:'middle'};cB.font={name:'Calibri',size:11};
+  const cC=w4.getCell(rn,3);cC.value={formula:`=IF($A${rn}="","",SUMIFS(HISTORIAL!$C$3:$C$${maxHistRow},HISTORIAL!$A$3:$A$${maxHistRow},$A${rn},HISTORIAL!$B$3:$B$${maxHistRow},$B${rn}))`};cC.border=bd;cC.alignment={horizontal:'center',vertical:'middle'};cC.numFmt='#,##0';cC.font={name:'Calibri',size:11};
+  sCols.forEach((sl,si)=>{const cl=colLet(4+si);const cS=w4.getCell(rn,4+si);cS.value={formula:`=IF($A${rn}="","",SUMIFS(HISTORIAL!$${cl}$3:$${cl}$${maxHistRow},HISTORIAL!$A$3:$A$${maxHistRow},$A${rn},HISTORIAL!$B$3:$B$${maxHistRow},$B${rn}))`};cS.border=bd;cS.alignment={horizontal:'center',vertical:'middle'};cS.numFmt='#,##0';cS.font={name:'Calibri',size:11}});
+  const cEnt=w4.getCell(rn,entColIdx);cEnt.value={formula:`=IF($A${rn}="","",SUM(D${rn}:${lastSemLet}${rn}))`};cEnt.border=bd;cEnt.alignment={horizontal:'center',vertical:'middle'};cEnt.numFmt='#,##0';cEnt.font={name:'Calibri',size:11};
+  const cPct=w4.getCell(rn,entColIdx+1);cPct.value={formula:`=IF($A${rn}="","",IF(C${rn}=0,0,${entColLet}${rn}/C${rn}))`};cPct.border=bd;cPct.alignment={horizontal:'center',vertical:'middle'};cPct.numFmt='0%';cPct.font={name:'Calibri',size:11};
+  const cPend=w4.getCell(rn,entColIdx+2);cPend.value={formula:`=IF($A${rn}="","",MAX(0,C${rn}-${entColLet}${rn}))`};cPend.border=bd;cPend.alignment={horizontal:'center',vertical:'middle'};cPend.numFmt='#,##0';cPend.font={name:'Calibri',size:11,bold:true};
+}
+const tr4=6+maxRows4;
+put(w4,tr4,1,'',{bg:TOTBG,bt:1});put(w4,tr4,2,'TOTAL:',{b:1,bg:TOTBG,bt:1});
+for(let c=3;c<=entColIdx;c++){const cl=colLet(c);const ct=w4.getCell(tr4,c);ct.value={formula:`=SUM(${cl}6:${cl}${tr4-1})`};ct.fill={type:'pattern',pattern:'solid',fgColor:{argb:TOTBG}};ct.border={top:th,bottom:med,left:th,right:th};ct.alignment={horizontal:'center',vertical:'middle'};ct.font={name:'Calibri',size:11,bold:true};ct.numFmt='#,##0'}
+const cTotPct=w4.getCell(tr4,entColIdx+1);cTotPct.value={formula:`=IF(C${tr4}=0,0,${entColLet}${tr4}/C${tr4})`};cTotPct.fill={type:'pattern',pattern:'solid',fgColor:{argb:TOTBG}};cTotPct.border={top:th,bottom:med,left:th,right:th};cTotPct.alignment={horizontal:'center',vertical:'middle'};cTotPct.font={name:'Calibri',size:11,bold:true};cTotPct.numFmt='0%';
+const cTotPend=w4.getCell(tr4,entColIdx+2);cTotPend.value={formula:`=SUM(${pendColLet}6:${pendColLet}${tr4-1})`};cTotPend.fill={type:'pattern',pattern:'solid',fgColor:{argb:TOTBG}};cTotPend.border={top:th,bottom:med,left:th,right:th};cTotPend.alignment={horizontal:'center',vertical:'middle'};cTotPend.font={name:'Calibri',size:11,bold:true};cTotPend.numFmt='#,##0';
+w4.addConditionalFormatting({ref:`${pendColLet}6:${pendColLet}${tr4-1}`,rules:[{type:'cellIs',operator:'greaterThan',formulae:[0],style:{fill:{type:'pattern',pattern:'solid',fgColor:{argb:PND}},font:{bold:true,color:{argb:'FF000000'}}}},{type:'cellIs',operator:'equal',formulae:[0],style:{fill:{type:'pattern',pattern:'solid',fgColor:{argb:OKC}},font:{bold:true,color:{argb:'FF006100'}}}}]});
 const chartPng=makeChartPng(ocTableroRows,`Bultos Pedidos vs Entregados por Finca (${provLabel}${curSelOc?' - OC '+curSelOc:''})`);
 if(chartPng){const imgId=wb.addImage({base64:chartPng,extension:'png'});w4.addImage(imgId,{tl:{col:0,row:tr4+1},ext:{width:760,height:347}})}
 
-// Hoja 5: HISTORIAL
+// Hoja 5: HISTORIAL (con autofiltros y fórmulas exactas como en tu Excel)
 const w5=wb.addWorksheet('HISTORIAL');
 const hdr5=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND','ORDEN_PEND'];
 hdr5.forEach((_,i)=>w5.getColumn(i+1).width=i===1?22:14);
-for(let c=1;c<=hdr5.length;c++)put(w5,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});w5.mergeCells(1,1,1,hdr5.length);w5.getCell(1,1).value=`HISTORIAL COMPLETO DE OC - ${provLabel}`;w5.getRow(1).height=24;
-hdr5.forEach((h,i)=>put(w5,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));
+for(let c=1;c<=hdr5.length;c++)put(w5,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});
+w5.mergeCells(1,1,1,hdr5.length);w5.getCell(1,1).value=`HISTORIAL COMPLETO DE OC - ${provLabel}`;w5.getRow(1).height=24;
+hdr5.forEach((h,i)=>put(w5,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));w5.getRow(2).height=28;
 ocHist.forEach((row,idx)=>{const rn=3+idx;
 put(w5,rn,1,row.oc);put(w5,rn,2,row.finca,{l:1});put(w5,rn,3,row.cant,{nf:'#,##0'});
 sCols.forEach((sl,si)=>put(w5,rn,4+si,row.bySem[sl]||0,{nf:'#,##0'}));
-put(w5,rn,4+sCols.length,row.delivered,{nf:'#,##0'});put(w5,rn,5+sCols.length,row.pct/100,{nf:'0%'});put(w5,rn,6+sCols.length,row.pend,{nf:'#,##0'});put(w5,rn,7+sCols.length,row.ordenPend);});
+const cE=w5.getCell(rn,entColIdx);cE.value={formula:`=SUM(D${rn}:${lastSemLet}${rn})`};cE.border=bd;cE.alignment={horizontal:'center',vertical:'middle'};cE.numFmt='#,##0';cE.font={name:'Calibri',size:11};
+const cP=w5.getCell(rn,entColIdx+1);cP.value={formula:`=IF(C${rn}=0,0,${entColLet}${rn}/C${rn})`};cP.border=bd;cP.alignment={horizontal:'center',vertical:'middle'};cP.numFmt='0%';cP.font={name:'Calibri',size:11};
+const cPn=w5.getCell(rn,entColIdx+2);cPn.value={formula:`=MAX(0,C${rn}-${entColLet}${rn})`};cPn.border=bd;cPn.alignment={horizontal:'center',vertical:'middle'};cPn.numFmt='#,##0';cPn.font={name:'Calibri',size:11};
+const cOr=w5.getCell(rn,entColIdx+3);cOr.value={formula:`=IF(${pendColLet}${rn}>0,COUNTIF($${pendColLet}$3:${pendColLet}${rn},">0"),"")`};cOr.border=bd;cOr.alignment={horizontal:'center',vertical:'middle'};cOr.font={name:'Calibri',size:11};
+});
+w5.autoFilter={from:{row:2,column:1},to:{row:Math.max(2,2+ocHist.length),column:hdr5.length}};
 
-// Hoja 6: LISTA_OC
+// Hoja 6: LISTA_OC (alimenta la flechita desplegable de TABLERO!C3)
 const w6=wb.addWorksheet('LISTA_OC');
-for(let c=1;c<=5;c++)put(w6,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});w6.mergeCells('A1:E1');w6.getCell('A1').value=`RESUMEN DE ÓRDENES DE COMPRA - ${provLabel}`;w6.getRow(1).height=24;
+for(let c=1;c<=5;c++)put(w6,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});
+w6.mergeCells('A1:E1');w6.getCell('A1').value=`RESUMEN DE ÓRDENES DE COMPRA - ${provLabel}`;w6.getRow(1).height=24;
 ['OC','TOTAL PEDIDO','TOTAL ENTREGADO','DISPONIBLE / PEND','ESTADO'].forEach((h,i)=>{w6.getColumn(i+1).width=19;put(w6,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'})});
-listaOc.forEach((row,idx)=>{const rn=3+idx;put(w6,rn,1,row.oc,{b:1});put(w6,rn,2,row.pedido,{nf:'#,##0'});put(w6,rn,3,row.entregado,{nf:'#,##0'});put(w6,rn,4,row.pend,{nf:'#,##0'});put(w6,rn,5,row.estado,{b:1,bg:row.estado==='AGOTADA'?OKC:PND})});
+listaOc.forEach((row,idx)=>{const rn=3+idx;
+put(w6,rn,1,row.oc,{b:1});
+const cB=w6.getCell(rn,2);cB.value={formula:`=SUMIF(HISTORIAL!$A$3:$A$${maxHistRow},A${rn},HISTORIAL!$C$3:$C$${maxHistRow})`};cB.border=bd;cB.alignment={horizontal:'center',vertical:'middle'};cB.numFmt='#,##0';cB.font={name:'Calibri',size:11};
+const cC=w6.getCell(rn,3);cC.value={formula:`=SUMIF(HISTORIAL!$A$3:$A$${maxHistRow},A${rn},HISTORIAL!$${entColLet}$3:$${entColLet}$${maxHistRow})`};cC.border=bd;cC.alignment={horizontal:'center',vertical:'middle'};cC.numFmt='#,##0';cC.font={name:'Calibri',size:11};
+const cD=w6.getCell(rn,4);cD.value={formula:`=MAX(0,B${rn}-C${rn})`};cD.border=bd;cD.alignment={horizontal:'center',vertical:'middle'};cD.numFmt='#,##0';cD.font={name:'Calibri',size:11};
+const cE=w6.getCell(rn,5);cE.value={formula:`=IF(A${rn}="","",IF(D${rn}<=0,"AGOTADA","EN PROCESO"))`};cE.border=bd;cE.alignment={horizontal:'center',vertical:'middle'};cE.font={name:'Calibri',size:11,bold:true};cE.fill={type:'pattern',pattern:'solid',fgColor:{argb:row.estado==='AGOTADA'?OKC:PND}};
+});
 
 const buf=await wb.xlsx.writeBuffer();const fn=`BANASAN_${provLabel.replace(/\s+/g,'_')}_Control_OC_${activeYr}.xlsx`;
 const u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const lk=document.createElement('a');lk.href=u;lk.download=fn;document.body.appendChild(lk);lk.click();lk.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);
-setToast(`Excel generado para ${provLabel} con 6 pestañas y gráfica en TABLERO.`)}
+setToast(`Excel generado para ${provLabel} con 6 pestañas, fórmulas, autofiltros y lista desplegable en TABLERO!C3.`)}
 catch(e){setToast(e&&e.code==='declined'?'Descarga cancelada.':'No se pudo exportar: '+((e&&e.message)||e))}}
 
 const vis=weeks.filter(w=>(!flt||w.n===+flt)&&(!onlyB||D.some((_,d)=>getRestr(w.n,d).length)));
@@ -553,7 +590,7 @@ ${ocTableroRows.map(r=>html`<div key=${'bar-'+r.id} class="text-xs"><div class="
 
 ${ocSub==='hist'&&html`<div class="overflow-x-auto bg-white border rounded"><table class="w-full border-collapse">
 <thead><tr><th colSpan=${8+activeSemLabels.length} class="py-2 text-white text-sm" style=${{background:DARK}}>HISTORIAL COMPLETO DE OC — ${provLabel}</th></tr>
-<tr class="text-white" style=${{background:DARK}}><th class="p-2 border">OC</th><th class="p-2 border">FINCA</th><th class="p-2 border">CANT. OC</th>${activeSemLabels.map(s=>html`<th key=${s} class="p-2 border">${s}</th>`)}<th class="p-2 border">BTOS ENTREGADOS</th><th class="p-2 border">%</th><th class="p-2 border">PEND</th><th class="p-2 border">ORDEN</th><th class="p-2 border"></th></tr></thead>
+<tr class="text-white" style=${{background:DARK}}><th class="p-2 border">OC</th><th class="p-2 border">FINCA</th><th class="p-2 border">CANT. OC</th>${activeSemLabels.map(s=>html`<th key=${s} class="p-2 border">${s}</th>`)}<th class="p-2 border">BTOS ENTREGADOS</th><th class="p-2 border">%</th><th class="p-2 border">PEND</th><th class="p-2 border">ORDEN_PEND</th><th class="p-2 border"></th></tr></thead>
 <tbody>${ocHist.map(r=>html`<tr key=${r.id} class="text-center"><td class="border p-1.5 font-bold">${r.oc}</td><td class="border p-1.5 text-left font-bold">${r.finca}</td><td class="border p-1.5">${fmtN(r.cant)}</td>${activeSemLabels.map(s=>html`<td key=${s} class="border p-1.5">${fmtN(r.bySem[s])}</td>`)}<td class="border p-1.5">${fmtN(r.delivered)}</td><td class="border p-1.5">${r.pct}%</td><td class="border p-1.5 font-bold">${fmtN(r.pend)}</td><td class="border p-1.5">${r.ordenPend}</td><td class="border p-1.5"><button onClick=${()=>delOcItem(r.id)} class="text-red-600" title="Eliminar cupo">${Ic('trash',14)}</button></td></tr>`)}</tbody></table></div>`}
 
 ${ocSub==='lista'&&html`<div class="overflow-x-auto bg-white border rounded"><table class="w-full border-collapse">
