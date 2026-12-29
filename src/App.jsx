@@ -54,6 +54,50 @@ class EB extends React.Component{
   }
 }
 
+/* ---- Generador de gráfica PNG para incrustar en Excel (TABLERO) ---- */
+function makeChartPng(rows,title){
+  if(!rows.length)return null;
+  const W=920,H=420,padL=75,padR=165,padT=65,padB=70;
+  const cw=W-padL-padR,ch=H-padT-padB;
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const x=c.getContext('2d');
+  x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
+  x.strokeStyle='#cbd5e1';x.lineWidth=1;x.strokeRect(1,1,W-2,H-2);
+  x.fillStyle='#0f172a';x.font='bold 20px Calibri, sans-serif';x.textAlign='center';
+  x.fillText(title,W/2,36);
+  const rawMax=Math.max(100,...rows.map(r=>Math.max(r.cant,r.delivered)));
+  const step=Math.pow(10,Math.floor(Math.log10(rawMax)))/2;
+  const maxV=Math.ceil(rawMax/step)*step;
+  const ticks=5;
+  x.font='12px Calibri, sans-serif';x.textAlign='right';
+  for(let i=0;i<=ticks;i++){
+    const v=(maxV/ticks)*i;
+    const y=padT+ch-(v/maxV)*ch;
+    x.strokeStyle='#cbd5e1';x.beginPath();x.moveTo(padL,y);x.lineTo(padL+cw,y);x.stroke();
+    x.fillStyle='#334155';x.fillText(fmtN(Math.round(v)),padL-8,y+4);
+  }
+  x.save();x.translate(22,padT+ch/2);x.rotate(-Math.PI/2);x.textAlign='center';x.font='bold 13px Calibri, sans-serif';x.fillStyle='#0f172a';x.fillText('Bultos',0,0);x.restore();
+  x.font='bold 13px Calibri, sans-serif';x.textAlign='center';x.fillText('Finca',padL+cw/2,H-18);
+  const gw=cw/rows.length;const bw=Math.min(42,gw*0.33);
+  rows.forEach((r,i)=>{
+    const cx=padL+i*gw+gw/2;
+    const h1=(r.cant/maxV)*ch,h2=(r.delivered/maxV)*ch;
+    x.fillStyle='#2C5B85';x.fillRect(cx-bw-2,padT+ch-h1,bw,h1);
+    x.fillStyle='#46B049';x.fillRect(cx+2,padT+ch-h2,bw,h2);
+    x.fillStyle='#1e293b';x.font='11px Calibri, sans-serif';x.textAlign='center';
+    const lbl=r.finca.length>14?r.finca.slice(0,14)+'…':r.finca;
+    x.fillText(lbl,cx,padT+ch+18);
+  });
+  x.strokeStyle='#475569';x.beginPath();x.moveTo(padL,padT+ch);x.lineTo(padL+cw,padT+ch);x.stroke();
+  // Leyenda
+  const lx=padL+cw+22,ly=padT+ch/2-18;
+  x.fillStyle='#2C5B85';x.fillRect(lx,ly,12,12);
+  x.fillStyle='#0f172a';x.font='12px Calibri, sans-serif';x.textAlign='left';x.fillText('CANT. OC',lx+18,ly+10);
+  x.fillStyle='#46B049';x.fillRect(lx,ly+26,12,12);
+  x.fillStyle='#0f172a';x.fillText('BTOS ENTREGADOS',lx+18,ly+36);
+  return c.toDataURL('image/png');
+}
+
 /* ---- Filtro estricto de las 18 fincas oficiales de Banasan ---- */
 const CN={};ALL.forEach(f=>CN[norm(f)]=f);
 const PAT=[...Object.keys(CN).map(k=>[k,CN[k]]),['LA CEIBA','CEIBA'],['VIJAGUAL BUFFER','VIJAGUAL'],['MERCEDES','LAS MERCEDES'],['JOSEFINA MARIA TERESA','JOSEFINA MT'],['JOSEFINA M T','JOSEFINA MT'],['MARIA TERESA','JOSEFINA MT'],['JOSEFINA','JOSEFINA MT'],['GISELLE','GISELLE BEATRIZ'],['LOS ANGELES','ANGELES'],['NARANJITO','NARANJITOS'],['MARTES','MARTE']].sort((a,b)=>b[0].length-a[0].length);
@@ -99,21 +143,20 @@ const isPdf=f=>/\.pdf$/i.test(f.name);
 
 const aspPrompt=t=>`Analiza con máxima precisión visual estas imágenes de un Programa de Aspersión Semanal de fincas bananeras.
 Puede venir en dos formatos:
-1) Reporte por empresa fumigadora (columnas FECHA a la izquierda y FINCA a la derecha). En este formato cada fecha aparece escrita en la PRIMERA fila de su bloque y las filas siguientes debajo tienen la celda de FECHA en blanco. NUNCA asignes una fila con fecha en blanco al día siguiente: arrastra siempre hacia abajo la última fecha escrita encima hasta que aparezca una nueva fecha.
+1) Reporte por empresa fumigadora (columnas FECHA a la izquierda y FINCA a la derecha). Cada fecha aparece en la PRIMERA fila de su bloque y las filas siguientes debajo tienen la celda de FECHA en blanco. Arrastra siempre hacia abajo la última fecha escrita encima hasta que aparezca una nueva fecha.
 2) Matriz semanal (columnas SEMANAS, LUNES, MARTES, MIERCOLES, JUEVES, VIERNES, SABADO, DOMINGO).
 
 Responde ÚNICAMENTE un arreglo JSON válido con este esquema exacto:
 [{"date":"YYYY-MM-DD","week":51,"day":"MARTES","farm":"NOMBRE EXACTO DE LA CELDA FINCA"}]
 
 Reglas estrictas:
-- Si la fila tiene una fecha visible arriba en su bloque (ej: "martes, 15 de diciembre de 2026"), pon "date":"2026-12-15" (ignora la fecha de "Vigencia" del pie/encabezado). Si no hay fecha visible, pon "date":null.
+- Si la fila tiene una fecha visible arriba en su bloque (ej: "martes, 15 de diciembre de 2026"), pon "date":"2026-12-15" (ignora "Vigencia"). Si no hay fecha visible, pon "date":null.
 - En "day" escribe el día en mayúsculas sin tildes: LUNES, MARTES, MIERCOLES, JUEVES, VIERNES, SABADO o DOMINGO.
 - En "farm" copia TEXTUALMENTE el nombre de la celda FINCA sin recortarlo ni abreviarlo.
 - No omitas ninguna fila ni inventes datos.${t?'\n\nTexto auxiliar:\n'+t.slice(0,4000):''}`;
 
-/* ---- helpers claves con año (mantienen el histórico al cambiar de calendario) ---- */
+/* ---- helpers claves con año ---- */
 const isWkKey=k=>/^\d+\|\d+$/.test(k);
-const getYearFromKey=k=>{if(/^\d{4}\|\d+\|\d+$/.test(k))return +k.split('|')[0];return null};
 const parseKey=k=>{const p=k.split('|').map(Number);return p.length===3?{y:p[0],w:p[1],d:p[2]}:{y:null,w:p[0],d:p[1]}};
 
 /* ---- componentes ---- */
@@ -134,7 +177,7 @@ const [tab,setTab]=useState('carga');
 const [weeks,setWeeks]=useState([]),[activeYr,setActiveYr]=useState(2026),[numWks,setNumWks]=useState(52),[calendars,setCalendars]=useState({});
 const [restr,setRestr]=useState({}),[calF,setCalF]=useState([]),[aspF,setAspF]=useState([]);
 const [provs,setProvs]=useState([]),[ap,setAp]=useState(''),[newP,setNewP]=useState(null),[desp,setDesp]=useState({}),[conf,setConf]=useState(0),[edP,setEdP]=useState(null),[delP,setDelP]=useState(false);
-const [ocs,setOcs]=useState([]); // [{id,oc,finca,cant}]
+const [ocs,setOcs]=useState([]); // [{id,prov,oc,finca,cant}]
 const [ocSub,setOcSub]=useState('pend'),[selOc,setSelOc]=useState(''),[ocForm,setOcForm]=useState({oc:'',finca:'',cant:''}),[ocMsg,setOcMsg]=useState('');
 const [flt,setFlt]=useState(''),[onlyB,setOnlyB]=useState(false),[form,setForm]=useState({w:'',d:'0',placa:'',oc:'',btos:'',finca:''});
 const [err,setErr]=useState(''),[ok,setOk]=useState(''),[toast,setToast]=useState(''),[yr,setYr]=useState(2026);
@@ -153,7 +196,7 @@ const setF=(k,v)=>setForm(f=>({...f,[k]:v}));
 /* ---- Sincronización con Supabase ---- */
 const [cloud,setCloud]=useState('cargando'),[st,setSt]=useState('cargando'),[tick,setTick]=useState(0);
 const just=useRef(false),ready=useRef(false),lastJ=useRef(''),dirty=useRef(false);
-const snap=()=>({v:2,cal:weeks.length?weeks[0].start.toISOString():null,activeYr,numWks,calendars,restr,provs:Array.isArray(provs)?provs:[],ap,desp,ocs,conf});
+const snap=()=>({v:3,cal:weeks.length?weeks[0].start.toISOString():null,activeYr,numWks,calendars,restr,provs:Array.isArray(provs)?provs:[],ap,desp,ocs,conf});
 const load=async first=>{try{const {data,error}=await sb.from('estado_banasan').select('datos').eq('id','principal').maybeSingle();
 if(error)throw error;
 if(data&&data.datos){const d=data.datos;just.current=true;
@@ -162,7 +205,13 @@ const nw=d.numWks||52;
 if(d.calendars)setCalendars(d.calendars);
 if(d.cal){const ws=mkWeeks(new Date(d.cal),nw,y);setWeeks(ws);setActiveYr(y);setNumWks(nw);if(first){const t=Date.now();const c=ws.find(w=>t>=w.start.getTime()&&t<w.start.getTime()+7*864e5);setForm(f=>({...f,w:String((c||ws[0]).n)}))}}
 else setWeeks([]);
-setRestr({...(d.restr||{})});setProvs(Array.isArray(d.provs)?[...d.provs]:[]);setAp(d.ap||'');setDesp({...(d.desp||{})});setOcs(Array.isArray(d.ocs)?[...d.ocs]:[]);setConf(d.conf||0)}
+setRestr({...(d.restr||{})});
+const loadedProvs=Array.isArray(d.provs)?[...d.provs]:[];
+const loadedAp=d.ap||loadedProvs[0]||'';
+setProvs(loadedProvs);setAp(loadedAp);
+setDesp({...(d.desp||{})});
+setOcs(Array.isArray(d.ocs)?d.ocs.map(x=>({...x,prov:x.prov||loadedAp||''})):[]);
+setConf(d.conf||0)}
 else just.current=!ready.current;
 ready.current=true;setCloud('listo');setSt('guardado')}
 catch(e){if(!ready.current){setCloud('error');setSt('error');setToast('No se pudo leer la nube: '+(e.message||e))}}};
@@ -178,7 +227,7 @@ if(error)throw error;lastJ.current=j;dirty.current=false;setSt('guardado')}
 catch(e){setSt('error');setToast('No se pudo guardar en la nube: '+(e.message||e))}},600);
 return()=>clearTimeout(t)},[weeks,activeYr,numWks,calendars,restr,provs,ap,desp,ocs,conf,cloud,tick]);
 
-/* ---- Helpers de lectura por año (preserva datos antiguos sin año) ---- */
+/* ---- Helpers por año ---- */
 const keyFor=(w,d)=>`${activeYr}|${w}|${d}`;
 const getRestr=(w,d)=>{const a=restr[`${activeYr}|${w}|${d}`]||[];const old=(activeYr===2026?(restr[`${w}|${d}`]||[]):[]);return [...new Set([...a,...old])]};
 const getDesp=(provObj,w,d)=>{const p=provObj||{};const a=p[`${activeYr}|${w}|${d}`]||[];const old=(activeYr===2026?(p[`${w}|${d}`]||[]):[]);return [...a,...old]};
@@ -187,12 +236,12 @@ const setRestrDay=(w,d,fn)=>setRestr(r=>{const cur=getRestr(w,d);const next=fn(c
 const doCal=async fs=>{for(const f of fs){const id=Math.random();setCalF(a=>[...a,{id,name:f.name,st:'proc',note:'Procesando…'}]);
 try{let text='',imgs=[];if(isImg(f))imgs=[f];else if(isPdf(f)){const r=await pdfInfo(f,2,true);text=r.text;imgs=r.blobs}else text=await f.text();
 const y=+((text+' '+f.name).match(/20\d\d/)||[yr||2026])[0];let start=null,cnt=52,via=`regla ISO del año ${y}`;
-const j=await ai(`Este archivo es el Calendario Bananero (semanas de lunes a domingo, puede tener 52 o 53 semanas). Responde SOLO un JSON {"year":2026,"week1Start":"YYYY-MM-DD","totalWeeks":52} con el lunes en que inicia la SEM 1 y si el calendario muestra SEM 53 pon "totalWeeks":53.${text?'\n\nTexto:\n'+text.slice(0,6000):''}`,imgs);
+const j=await ai(`Este archivo es el Calendario Bananero (semanas de lunes a domingo, puede tener 52 o 53 semanas). Responde SOLO un JSON {"year":2026,"week1Start":"YYYY-MM-DD","totalWeeks":52} con el lunes en que inicia la SEM 1 y si muestra SEM 53 pon "totalWeeks":53.${text?'\n\nTexto:\n'+text.slice(0,6000):''}`,imgs);
 if(j&&!j.__err&&j.week1Start){const d=new Date(j.week1Start+'T00:00:00Z');if(!isNaN(d)&&d.getUTCDay()===1){start=d;via='leído con IA';if(j.totalWeeks===53||j.totalWeeks===52)cnt=j.totalWeeks}}
 if(!start)start=isoW1(y);
 const finalYr=(j&&!j.__err&&j.year)?+j.year:y;
 applyCal(start.toISOString(),cnt,finalYr);setYr(finalYr);
-upd(setCalF,id,{st:'ok',note:`Año ${finalYr} · ${cnt} semanas habilitadas (${via}). SEM 1: ${fR(start)}. La info de otros años se conserva.`})}
+upd(setCalF,id,{st:'ok',note:`Año ${finalYr} · ${cnt} semanas habilitadas (${via}). SEM 1: ${fR(start)}.`})}
 catch(e){upd(setCalF,id,{st:'err',note:'No se pudo leer el calendario.'})}}};
 
 const doAsp=async fs=>{for(const f of fs){const id=Math.random();setAspF(a=>[...a,{id,name:f.name,st:'proc',note:'Leyendo…'}]);
@@ -235,6 +284,7 @@ const add=(w,d,f)=>f&&setRestrDay(w,d,cur=>cur.includes(f)?cur:[...cur,f]);
 const nB=weeks.reduce((sum,w)=>sum+D.reduce((ds,_,d)=>ds+getRestr(w.n,d).length,0),0);
 const wkOf=n=>weeks.find(w=>w.n===+n);
 const safeProvs=Array.isArray(provs)?provs:[];
+const provLabel=ap||'PROVEEDOR';
 const dm=(ap&&desp&&desp[ap])||{};
 const fw=wkOf(form.w);
 const live=fw&&form.finca&&getRestr(form.w,form.d).includes(form.finca);
@@ -245,36 +295,40 @@ if(!fw||!oc.trim()||!finca)return setErr('Completa semana, día, OC y finca dest
 if(getRestr(w,d).includes(finca)){setConf(c=>c+1);return setErr(`⛔ OPERACIÓN NO PERMITIDA: La finca ${finca} está en aspersión el ${DL[d]} ${fD(addD(fw.start,+d))}`)}
 const k=keyFor(w,d);
 setDesp(s=>({...s,[ap]:{...(s[ap]||{}),[k]:[...((s[ap]||{})[k]||[]),{placa:placa.trim().toUpperCase(),oc:oc.trim(),btos:String(btos||'').trim(),finca}]}}));
-setErr('');setOk('Despacho registrado y descontado de la OC.');setForm(f=>({...f,placa:'',oc:'',btos:''}))};
+setErr('');setOk(`Despacho registrado para ${ap} y descontado de su OC.`);setForm(f=>({...f,placa:'',oc:'',btos:''}))};
 const delE=(k,i)=>setDesp(s=>{const p={...(s[ap]||{})};const oldK=k.replace(`${activeYr}|`,'');if(activeYr===2026&&!p[k]&&p[oldK])k=oldK;p[k]=(p[k]||[]).filter((_,j)=>j!==i);return {...s,[ap]:p}});
 const setE=(k,i,patch)=>setDesp(s=>{const p={...(s[ap]||{})};const oldK=k.replace(`${activeYr}|`,'');if(activeYr===2026&&!p[k]&&p[oldK])k=oldK;p[k]=(p[k]||[]).map((e,j)=>j===i?{...e,...patch}:e);return {...s,[ap]:p}});
-const addProv=()=>{const n=(newP||'').trim().toUpperCase();if(n){if(!safeProvs.includes(n))setProvs(p=>[...(Array.isArray(p)?p:[]),n]);setAp(n);setErr('');setOk('');setForm(f=>({...f,placa:'',oc:'',btos:'',finca:''}))}setNewP(null)};
+const addProv=()=>{const n=(newP||'').trim().toUpperCase();if(n){if(!safeProvs.includes(n))setProvs(p=>[...(Array.isArray(p)?p:[]),n]);setAp(n);setErr('');setOk('');setOcMsg('');setForm(f=>({...f,placa:'',oc:'',btos:'',finca:''}))}setNewP(null)};
 const renProv=()=>{const n=(edP||'').trim().toUpperCase();if(!n||n===ap){setEdP(null);return}if(safeProvs.includes(n)){setToast('Ya existe un proveedor con ese nombre.');return}
-setProvs(p=>(Array.isArray(p)?p:[]).map(x=>x===ap?n:x));setDesp(s=>{const {[ap]:cur,...rest}=s;return cur?{...rest,[n]:cur}:rest});setAp(n);setEdP(null)};
-const delProv=()=>{const r=safeProvs.filter(x=>x!==ap);setProvs(r);setDesp(s=>{const {[ap]:_x,...rest}=s;return rest});setAp(r[0]||'');setDelP(false);setErr('');setOk('')};
+setProvs(p=>(Array.isArray(p)?p:[]).map(x=>x===ap?n:x));
+setDesp(s=>{const {[ap]:cur,...rest}=s;return cur?{...rest,[n]:cur}:rest});
+setOcs(a=>a.map(x=>x.prov===ap?{...x,prov:n}:x));
+setAp(n);setEdP(null)};
+const delProv=()=>{const r=safeProvs.filter(x=>x!==ap);setProvs(r);setDesp(s=>{const {[ap]:_x,...rest}=s;return rest});setOcs(a=>a.filter(x=>x.prov!==ap));setAp(r[0]||'');setDelP(false);setErr('');setOk('')};
 
-/* ---- Cálculo automático de Control de Órdenes de Compra (OC) ---- */
-const addOcItem=()=>{const oc=ocForm.oc.trim(),finca=ocForm.finca,cant=+ocForm.cant;
+/* ---- Cálculo automático de Control de Órdenes de Compra (OC) POR PROVEEDOR ---- */
+const addOcItem=()=>{
+if(!ap){setOcMsg('Primero crea o selecciona un proveedor.');return}
+const oc=ocForm.oc.trim(),finca=ocForm.finca,cant=+ocForm.cant;
 if(!oc||!finca||!(cant>0)){setOcMsg('Completa OC, Finca y una cantidad válida (> 0).');return}
-const existing=ocs.find(x=>x.oc===oc&&x.finca===finca);
-if(existing){setOcs(a=>a.map(x=>x.id===existing.id?{...x,cant}:x));setOcMsg(`Actualizado cupo de OC ${oc} - ${finca} a ${fmtN(cant)} btos.`)}
-else{setOcs(a=>[...a,{id:Date.now()+Math.random(),oc,finca,cant}]);setOcMsg(`Agregada OC ${oc} - ${finca} (${fmtN(cant)} btos).`)}
-if(!selOc)setSelOc(oc);
+const existing=ocs.find(x=>x.prov===ap&&x.oc===oc&&x.finca===finca);
+if(existing){setOcs(a=>a.map(x=>x.id===existing.id?{...x,cant}:x));setOcMsg(`Actualizado cupo ${ap} · OC ${oc} - ${finca} (${fmtN(cant)} btos).`)}
+else{setOcs(a=>[...a,{id:Date.now()+Math.random(),prov:ap,oc,finca,cant}]);setOcMsg(`Agregada ${ap} · OC ${oc} - ${finca} (${fmtN(cant)} btos).`)}
+setSelOc(oc);
 setOcForm(f=>({...f,cant:''}))};
 const delOcItem=id=>setOcs(a=>a.filter(x=>x.id!==id));
 
+const provOcs=ocs.filter(x=>(x.prov||'')===ap);
 const allDeliveries=[];
-Object.values(desp||{}).forEach(provMap=>{
-  Object.entries(provMap||{}).forEach(([k,list])=>{
-    const {y,w}=parseKey(k);
-    (list||[]).forEach(e=>{
-      const b=Number(e.btos||0);
-      if(e.oc&&e.finca&&b>0)allDeliveries.push({oc:String(e.oc).trim(),finca:e.finca,btos:b,week:w,year:y||2026,label:`SEM ${w}`});
-    });
+Object.entries((ap&&desp&&desp[ap])||{}).forEach(([k,list])=>{
+  const {y,w}=parseKey(k);
+  (list||[]).forEach(e=>{
+    const b=Number(e.btos||0);
+    if(e.oc&&e.finca&&b>0)allDeliveries.push({oc:String(e.oc).trim(),finca:e.finca,btos:b,week:w,year:y||2026,label:`SEM ${w}`});
   });
 });
 const activeSemLabels=[...new Set(allDeliveries.map(x=>x.label))].sort((a,b)=>(+a.replace(/\D/g,''))-(+b.replace(/\D/g,'')));
-const ocRows=ocs.map(item=>{
+const ocRows=provOcs.map(item=>{
   const rel=allDeliveries.filter(d=>d.oc===String(item.oc).trim()&&d.finca===item.finca);
   const bySem={};
   activeSemLabels.forEach(sl=>bySem[sl]=0);
@@ -287,7 +341,7 @@ const ocRows=ocs.map(item=>{
 let pendIdx=0;
 const ocHist=ocRows.map(r=>({...r,ordenPend:r.pend>0?++pendIdx:''}));
 const ocPend=ocHist.filter(r=>r.pend>0);
-const uniqueOcs=[...new Set(ocs.map(x=>x.oc))];
+const uniqueOcs=[...new Set(provOcs.map(x=>x.oc))];
 const curSelOc=selOc&&uniqueOcs.includes(selOc)?selOc:(uniqueOcs[0]||'');
 const ocTableroRows=ocHist.filter(r=>r.oc===curSelOc);
 const listaOc=uniqueOcs.map(oc=>{
@@ -297,72 +351,98 @@ const listaOc=uniqueOcs.map(oc=>{
   const pend=Math.max(0,pedido-entregado);
   return {oc,pedido,entregado,pend,estado:pend<=0?'AGOTADA':'EN PROCESO'};
 });
+const sumRows=rs=>{const bySem={};activeSemLabels.forEach(s=>bySem[s]=rs.reduce((a,r)=>a+(r.bySem[s]||0),0));
+const cant=rs.reduce((a,r)=>a+r.cant,0),delivered=rs.reduce((a,r)=>a+r.delivered,0),pend=rs.reduce((a,r)=>a+r.pend,0);
+return {cant,bySem,delivered,pend,pct:cant>0?Math.round((delivered/cant)*100):0}};
+const totPend=sumRows(ocPend),totTab=sumRows(ocTableroRows);
 
-/* ---- Exportar Excel completo (6 pestañas) ---- */
+/* ---- Barra reutilizable de Proveedores ---- */
+const ProvBar=()=>html`<div class="flex flex-wrap items-center gap-2 mb-3"><span class="font-bold text-sm">Proveedor:</span>
+${safeProvs.map(p=>html`<button key=${'prov-'+p} onClick=${()=>{setAp(p);setEdP(null);setDelP(false);setNewP(null);setErr('');setOk('');setOcMsg('')}} class=${'px-3 py-1.5 rounded-full text-sm font-bold border '+(ap===p?'text-white':'bg-white text-slate-600')} style=${ap===p?{background:BLUE,borderColor:BLUE}:{}}>${p}</button>`)}
+${ap&&edP===null&&!delP&&html`<span key="prov-actions" class="flex gap-1"><button title="Editar nombre" onClick=${()=>{setEdP(ap);setNewP(null)}} class="p-1.5 rounded border bg-white text-slate-600 hover:bg-slate-100">${Ic('pencil',15)}</button><button title="Eliminar proveedor" onClick=${()=>{setDelP(true);setNewP(null)}} class="p-1.5 rounded border bg-white text-red-600 hover:bg-red-50">${Ic('trash',15)}</button></span>`}
+${edP!==null&&html`<span key="prov-edit" class="flex gap-1"><input autoFocus value=${edP} onChange=${e=>setEdP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')renProv();if(e.key==='Escape')setEdP(null)}} class=${sel}/><button onClick=${renProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:BLUE}}>Guardar</button><button onClick=${()=>setEdP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}
+${delP&&html`<span key="prov-del" class="flex items-center gap-2 text-sm bg-red-50 border border-red-200 rounded px-2 py-1">¿Eliminar <b>${ap}</b> y sus OC?<button onClick=${delProv} class="px-2 py-0.5 rounded bg-red-600 text-white font-bold">Sí</button><button onClick=${()=>setDelP(false)} class="px-2 text-slate-600">No</button></span>`}
+${newP===null?html`<button key="prov-new-btn" onClick=${()=>{setNewP('');setEdP(null);setDelP(false)}} class="flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-bold border-2 border-dashed" style=${{color:BLUE,borderColor:BLUE}}>${Ic('plus',14)} Nuevo Proveedor</button>`
+:html`<span key="prov-new-form" class="flex gap-1"><input autoFocus placeholder="Nombre del proveedor" value=${newP} onChange=${e=>setNewP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')addProv();if(e.key==='Escape')setNewP(null)}} class=${sel}/><button onClick=${addProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:BLUE}}>Guardar</button><button onClick=${()=>setNewP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}</div>`;
+
+/* ---- Exportar Excel completo (6 pestañas + gráfica real en TABLERO) ---- */
 async function exportX(){try{
-const wb=new ExcelJS.Workbook();const th={style:'thin',color:{argb:'FF000000'}},bd={top:th,left:th,bottom:th,right:th};
-const put=(ws,r,c,v,o={})=>{const x=ws.getCell(r,c);x.value=v;x.border=bd;x.alignment={horizontal:o.l?'left':'center',vertical:'middle',wrapText:true};x.font={name:'Calibri',size:11,bold:!!o.b,color:{argb:o.col||'FF000000'}};if(o.bg)x.fill={type:'pattern',pattern:'solid',fgColor:{argb:o.bg}}};
-const G='FFD9D9D9',Y='FFFFFF00',DKA='FF2C4A63',PND='FFFFF2CC',OKC='FFE2EFDA';
+const wb=new ExcelJS.Workbook();const th={style:'thin',color:{argb:'FF000000'}},med={style:'medium',color:{argb:'FF000000'}},bd={top:th,left:th,bottom:th,right:th};
+const put=(ws,r,c,v,o={})=>{const x=ws.getCell(r,c);x.value=v;x.border=o.bt?{top:th,bottom:med,left:th,right:th}:bd;x.alignment={horizontal:o.l?'left':'center',vertical:'middle',wrapText:true};x.font={name:'Calibri',size:o.sz||11,bold:!!o.b,color:{argb:o.col||'FF000000'}};if(o.bg)x.fill={type:'pattern',pattern:'solid',fgColor:{argb:o.bg}};if(o.nf)x.numFmt=o.nf};
+const G='FFD9D9D9',Y='FFFFFF00',DKA='FF2C4A63',PND='FFFFF2CC',OKC='FFE2EFDA',TOTBG='FFEDF2F7';
 
 // Hoja 1: Despachos
 const w1=wb.addWorksheet('Programacion_Despachos');w1.getColumn(1).width=8;
 for(let d=0;d<5;d++){[10,10,8,23].forEach((w,i)=>w1.getColumn(2+d*4+i).width=w);for(let i=0;i<4;i++)put(w1,2,2+d*4+i,null,{b:1,bg:Y});w1.mergeCells(2,2+d*4,2,5+d*4);w1.getCell(2,2+d*4).value=D[d]}
-for(let c=1;c<=21;c++)put(w1,1,c,null,{b:1,bg:'FF0054A6',col:'FFFFFFFF'});w1.mergeCells(1,1,1,21);w1.getCell(1,1).value=`PROGRAMACIÓN DE DESPACHOS (${ap||'PROVEEDOR'}) - AÑO ${activeYr}`;w1.getRow(1).height=22;put(w1,2,1,null);w1.getRow(2).height=18;
+for(let c=1;c<=21;c++)put(w1,1,c,null,{b:1,bg:'FF0054A6',col:'FFFFFFFF',sz:12});w1.mergeCells(1,1,1,21);w1.getCell(1,1).value=`PROGRAMACIÓN DE DESPACHOS (${provLabel}) - AÑO ${activeYr}`;w1.getRow(1).height=24;put(w1,2,1,null);w1.getRow(2).height=18;
 let wks=weeks.filter(w=>[0,1,2,3,4].some(d=>getDesp(dm,w.n,d).length));if(!wks.length&&weeks.length)wks=[fw||weeks[0]];
 let r=3;wks.forEach(w=>{const n=Math.max(6,...[0,1,2,3,4].map(d=>getDesp(dm,w.n,d).length));
 put(w1,r,1,'SEM',{b:1,bg:G});for(let d=0;d<5;d++){put(w1,r,2+d*4,'PLACAS',{b:1,bg:G});put(w1,r,3+d*4,'OC',{b:1,bg:G});put(w1,r,4+d*4,'BTOS',{b:1,bg:G});put(w1,r,5+d*4,`${D[d]} ${fX(addD(w.start,d))}`,{b:1,bg:G})}
 w1.getRow(r).height=32;const top=r+1;
-for(let i=0;i<n;i++){put(w1,top+i,1,null,{b:1});for(let d=0;d<5;d++){const e=getDesp(dm,w.n,d)[i]||{};const bv=e.btos!==undefined&&e.btos!==''&&!isNaN(+e.btos)?+e.btos:(e.btos||null);put(w1,top+i,2+d*4,e.placa||null,{l:1});put(w1,top+i,3+d*4,e.oc||null,{b:1});put(w1,top+i,4+d*4,bv,{b:1});put(w1,top+i,5+d*4,e.finca||null,{b:1,l:1})}}
+for(let i=0;i<n;i++){put(w1,top+i,1,null,{b:1});for(let d=0;d<5;d++){const e=getDesp(dm,w.n,d)[i]||{};const bv=e.btos!==undefined&&e.btos!==''&&!isNaN(+e.btos)?+e.btos:(e.btos||null);put(w1,top+i,2+d*4,e.placa||null,{l:1});put(w1,top+i,3+d*4,e.oc||null,{b:1});put(w1,top+i,4+d*4,bv,{b:1,nf:'#,##0'});put(w1,top+i,5+d*4,e.finca||null,{b:1,l:1})}}
 w1.mergeCells(top,1,top+n-1,1);w1.getCell(top,1).value=w.n;r=top+n});
 
 // Hoja 2: Aspersión
 const w2=wb.addWorksheet('Programa_Aspersion');[12,18,18,18,18,18,18,18].forEach((w,i)=>w2.getColumn(i+1).width=w);
-for(let c=1;c<=8;c++)put(w2,1,c,null,{b:1,bg:'FF0054A6',col:'FFFFFFFF'});w2.mergeCells('A1:H1');w2.getCell('A1').value=`PROGRAMA DE ASPERSIÓN SEMANAL - ${activeYr}`;w2.getRow(1).height=24;
+for(let c=1;c<=8;c++)put(w2,1,c,null,{b:1,bg:'FF0054A6',col:'FFFFFFFF',sz:12});w2.mergeCells('A1:H1');w2.getCell('A1').value=`PROGRAMA DE ASPERSIÓN SEMANAL - ${activeYr}`;w2.getRow(1).height=24;
 ['SEMANAS',...D].forEach((h,i)=>put(w2,2,i+1,h,{b:1,bg:Y}));
 let q=3;weeks.forEach(w=>{const n=Math.max(0,...D.map((_,d)=>getRestr(w.n,d).length));for(let i=0;i<n;i++){put(w2,q,1,`SEM ${w.n}`,{b:1});D.forEach((_,d)=>put(w2,q,2+d,getRestr(w.n,d)[i]||null));q++}});
 w2.autoFilter='A2:H2';
 
+const sCols=activeSemLabels.length?activeSemLabels:['ENTREGAS'];
+
 // Hoja 3: PENDIENTES
 const w3=wb.addWorksheet('PENDIENTES');
-const sCols=activeSemLabels.length?activeSemLabels:['ENTREGAS'];
 const hdr3=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND'];
-hdr3.forEach((_,i)=>w3.getColumn(i+1).width=i===1?22:13);
-for(let c=1;c<=hdr3.length;c++)put(w3,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF'});w3.mergeCells(1,1,1,hdr3.length);w3.getCell(1,1).value='ÓRDENES DE COMPRA (OC) DISPONIBLES / PENDIENTES (TODAS JUNTAS)';w3.getRow(1).height=24;
-hdr3.forEach((h,i)=>put(w3,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));
+hdr3.forEach((_,i)=>w3.getColumn(i+1).width=i===1?22:14);
+for(let c=1;c<=hdr3.length;c++)put(w3,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});w3.mergeCells(1,1,1,hdr3.length);w3.getCell(1,1).value=`ÓRDENES DE COMPRA (OC) PENDIENTES - ${provLabel}`;w3.getRow(1).height=26;
+hdr3.forEach((h,i)=>put(w3,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));w3.getRow(2).height=28;
 ocPend.forEach((row,idx)=>{const rn=3+idx;
-put(w3,rn,1,row.oc);put(w3,rn,2,row.finca,{l:1});put(w3,rn,3,row.cant);
-sCols.forEach((sl,si)=>put(w3,rn,4+si,row.bySem[sl]||0));
-put(w3,rn,4+sCols.length,row.delivered);put(w3,rn,5+sCols.length,`${row.pct}%`);put(w3,rn,6+sCols.length,row.pend,{b:1,bg:PND});});
+put(w3,rn,1,row.oc);put(w3,rn,2,row.finca,{l:1});put(w3,rn,3,row.cant,{nf:'#,##0'});
+sCols.forEach((sl,si)=>put(w3,rn,4+si,row.bySem[sl]||0,{nf:'#,##0'}));
+put(w3,rn,4+sCols.length,row.delivered,{nf:'#,##0'});put(w3,rn,5+sCols.length,row.pct/100,{nf:'0%'});put(w3,rn,6+sCols.length,row.pend,{b:1,bg:PND,nf:'#,##0'});});
+const tr3=3+ocPend.length;
+put(w3,tr3,1,'',{bg:TOTBG,bt:1});put(w3,tr3,2,'TOTAL PENDIENTE:',{b:1,bg:TOTBG,bt:1});put(w3,tr3,3,totPend.cant,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
+sCols.forEach((sl,si)=>put(w3,tr3,4+si,totPend.bySem[sl]||0,{b:1,bg:TOTBG,nf:'#,##0',bt:1}));
+put(w3,tr3,4+sCols.length,totPend.delivered,{b:1,bg:TOTBG,nf:'#,##0',bt:1});put(w3,tr3,5+sCols.length,totPend.pct/100,{b:1,bg:TOTBG,nf:'0%',bt:1});put(w3,tr3,6+sCols.length,totPend.pend,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
 
-// Hoja 4: TABLERO
+// Hoja 4: TABLERO + GRÁFICA
 const w4=wb.addWorksheet('TABLERO');
 const hdr4=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND'];
-hdr4.forEach((_,i)=>w4.getColumn(i+1).width=i===1?22:13);
-for(let c=1;c<=hdr4.length;c++)put(w4,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF'});w4.mergeCells(1,1,1,hdr4.length);w4.getCell(1,1).value=`CONSULTA INDIVIDUAL POR OC: ${curSelOc||'TODAS'}`;w4.getRow(1).height=24;
-hdr4.forEach((h,i)=>put(w4,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));
+hdr4.forEach((_,i)=>w4.getColumn(i+1).width=i===1?22:14);
+for(let c=1;c<=hdr4.length;c++)put(w4,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});w4.mergeCells(1,1,1,hdr4.length);w4.getCell(1,1).value=`CONSULTA INDIVIDUAL POR OC: ${curSelOc||'TODAS'} - ${provLabel}`;w4.getRow(1).height=26;
+hdr4.forEach((h,i)=>put(w4,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));w4.getRow(2).height=28;
 ocTableroRows.forEach((row,idx)=>{const rn=3+idx;
-put(w4,rn,1,row.oc);put(w4,rn,2,row.finca,{l:1});put(w4,rn,3,row.cant);
-sCols.forEach((sl,si)=>put(w4,rn,4+si,row.bySem[sl]||0));
-put(w4,rn,4+sCols.length,row.delivered);put(w4,rn,5+sCols.length,`${row.pct}%`);put(w4,rn,6+sCols.length,row.pend,{b:1,bg:row.pend>0?PND:OKC});});
+put(w4,rn,1,row.oc);put(w4,rn,2,row.finca,{l:1});put(w4,rn,3,row.cant,{nf:'#,##0'});
+sCols.forEach((sl,si)=>put(w4,rn,4+si,row.bySem[sl]||0,{nf:'#,##0'}));
+put(w4,rn,4+sCols.length,row.delivered,{nf:'#,##0'});put(w4,rn,5+sCols.length,row.pct/100,{nf:'0%'});put(w4,rn,6+sCols.length,row.pend,{b:1,bg:row.pend>0?PND:OKC,col:row.pend>0?'FF000000':'FF006100',nf:'#,##0'});});
+const tr4=3+ocTableroRows.length;
+put(w4,tr4,1,'',{bg:TOTBG,bt:1});put(w4,tr4,2,'TOTAL:',{b:1,bg:TOTBG,bt:1});put(w4,tr4,3,totTab.cant,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
+sCols.forEach((sl,si)=>put(w4,tr4,4+si,totTab.bySem[sl]||0,{b:1,bg:TOTBG,nf:'#,##0',bt:1}));
+put(w4,tr4,4+sCols.length,totTab.delivered,{b:1,bg:TOTBG,nf:'#,##0',bt:1});put(w4,tr4,5+sCols.length,totTab.pct/100,{b:1,bg:TOTBG,nf:'0%',bt:1});put(w4,tr4,6+sCols.length,totTab.pend,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
+const chartPng=makeChartPng(ocTableroRows,`Bultos Pedidos vs Entregados por Finca (${provLabel}${curSelOc?' - OC '+curSelOc:''})`);
+if(chartPng){const imgId=wb.addImage({base64:chartPng,extension:'png'});w4.addImage(imgId,{tl:{col:0,row:tr4+1},ext:{width:760,height:347}})}
 
 // Hoja 5: HISTORIAL
 const w5=wb.addWorksheet('HISTORIAL');
 const hdr5=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND','ORDEN_PEND'];
-hdr5.forEach((_,i)=>w5.getColumn(i+1).width=i===1?22:13);
-hdr5.forEach((h,i)=>put(w5,1,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));
-ocHist.forEach((row,idx)=>{const rn=2+idx;
-put(w5,rn,1,row.oc);put(w5,rn,2,row.finca,{l:1});put(w5,rn,3,row.cant);
-sCols.forEach((sl,si)=>put(w5,rn,4+si,row.bySem[sl]||0));
-put(w5,rn,4+sCols.length,row.delivered);put(w5,rn,5+sCols.length,`${row.pct}%`);put(w5,rn,6+sCols.length,row.pend);put(w5,rn,7+sCols.length,row.ordenPend);});
+hdr5.forEach((_,i)=>w5.getColumn(i+1).width=i===1?22:14);
+for(let c=1;c<=hdr5.length;c++)put(w5,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});w5.mergeCells(1,1,1,hdr5.length);w5.getCell(1,1).value=`HISTORIAL COMPLETO DE OC - ${provLabel}`;w5.getRow(1).height=24;
+hdr5.forEach((h,i)=>put(w5,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'}));
+ocHist.forEach((row,idx)=>{const rn=3+idx;
+put(w5,rn,1,row.oc);put(w5,rn,2,row.finca,{l:1});put(w5,rn,3,row.cant,{nf:'#,##0'});
+sCols.forEach((sl,si)=>put(w5,rn,4+si,row.bySem[sl]||0,{nf:'#,##0'}));
+put(w5,rn,4+sCols.length,row.delivered,{nf:'#,##0'});put(w5,rn,5+sCols.length,row.pct/100,{nf:'0%'});put(w5,rn,6+sCols.length,row.pend,{nf:'#,##0'});put(w5,rn,7+sCols.length,row.ordenPend);});
 
 // Hoja 6: LISTA_OC
 const w6=wb.addWorksheet('LISTA_OC');
-['OC','TOTAL PEDIDO','TOTAL ENTREGADO','DISPONIBLE / PEND','ESTADO'].forEach((h,i)=>{w6.getColumn(i+1).width=18;put(w6,1,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'})});
-listaOc.forEach((row,idx)=>{const rn=2+idx;put(w6,rn,1,row.oc,{b:1});put(w6,rn,2,row.pedido);put(w6,rn,3,row.entregado);put(w6,rn,4,row.pend);put(w6,rn,5,row.estado,{b:1,bg:row.estado==='AGOTADA'?OKC:PND})});
+for(let c=1;c<=5;c++)put(w6,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});w6.mergeCells('A1:E1');w6.getCell('A1').value=`RESUMEN DE ÓRDENES DE COMPRA - ${provLabel}`;w6.getRow(1).height=24;
+['OC','TOTAL PEDIDO','TOTAL ENTREGADO','DISPONIBLE / PEND','ESTADO'].forEach((h,i)=>{w6.getColumn(i+1).width=19;put(w6,2,i+1,h,{b:1,bg:DKA,col:'FFFFFFFF'})});
+listaOc.forEach((row,idx)=>{const rn=3+idx;put(w6,rn,1,row.oc,{b:1});put(w6,rn,2,row.pedido,{nf:'#,##0'});put(w6,rn,3,row.entregado,{nf:'#,##0'});put(w6,rn,4,row.pend,{nf:'#,##0'});put(w6,rn,5,row.estado,{b:1,bg:row.estado==='AGOTADA'?OKC:PND})});
 
-const buf=await wb.xlsx.writeBuffer();const fn=`BANASAN_Control_Completo_${activeYr}.xlsx`;
+const buf=await wb.xlsx.writeBuffer();const fn=`BANASAN_${provLabel.replace(/\s+/g,'_')}_Control_OC_${activeYr}.xlsx`;
 const u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const lk=document.createElement('a');lk.href=u;lk.download=fn;document.body.appendChild(lk);lk.click();lk.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);
-setToast('Excel generado con 6 pestañas (incluyendo Control de OC).')}
+setToast(`Excel generado para ${provLabel} con 6 pestañas y gráfica en TABLERO.`)}
 catch(e){setToast(e&&e.code==='declined'?'Descarga cancelada.':'No se pudo exportar: '+((e&&e.message)||e))}}
 
 const vis=weeks.filter(w=>(!flt||w.n===+flt)&&(!onlyB||D.some((_,d)=>getRestr(w.n,d).length)));
@@ -377,7 +457,7 @@ return html`<${EB}><div class="notranslate"><style>${CSS}</style>
 <div class=${'text-xs text-right px-4 py-1 border-b '+(st==='error'?'bg-red-50 text-red-700':'bg-slate-100 text-slate-500')}>${stTxt}${st==='error'&&html` <button class="underline font-bold" onClick=${()=>cloud==='error'?load(true):setTick(t=>t+1)}>Reintentar</button>`}</div>
 <header class="bg-white border-b-4 shadow-sm" style=${{borderColor:BLUE}}><div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center gap-4">
 <img src="/logo.jpg" alt="BANASAN" style=${{height:52}}/>
-<div class="flex-1 min-w-[200px]"><div class="font-bold text-lg leading-tight" style=${{color:BLUE}}>Programación de Despachos de Materia Orgánica</div><div class="text-xs text-slate-500">Control de cruces con aspersión y saldo de Órdenes de Compra (OC)</div></div>
+<div class="flex-1 min-w-[200px]"><div class="font-bold text-lg leading-tight" style=${{color:BLUE}}>Programación de Despachos de Materia Orgánica</div><div class="text-xs text-slate-500">Control de cruces con aspersión y saldo de Órdenes de Compra (OC) por proveedor</div></div>
 <div class="flex gap-2 text-center"><div class="rounded-lg px-3 py-1" style=${{background:YEL}}><div class="text-xl font-extrabold" style=${{color:BLUE}}>${conf}</div><div class="text-[10px] font-bold uppercase">Cruces bloqueados</div></div>
 <div class="rounded-lg px-3 py-1 bg-red-50 border border-red-200"><div class="text-xl font-extrabold text-red-600">${nB}</div><div class="text-[10px] font-bold uppercase text-red-700">Aspersiones ${activeYr}</div></div></div>
 <button onClick=${exportX} class="flex items-center gap-2 text-white font-bold px-4 py-2 rounded-lg shadow hover:opacity-90" style=${{background:BLUE}}>${Ic('download')} Exportar Excel (.xlsx)</button>
@@ -418,13 +498,7 @@ ${a.map(f=>html`<span key=${f} class="inline-flex items-center gap-1 m-0.5 px-2 
 </div>`}
 
 ${tab==='desp'&&html`<div key="view-desp">
-<div class="flex flex-wrap items-center gap-2 mb-3"><span class="font-bold text-sm">Proveedor:</span>
-${safeProvs.map(p=>html`<button key=${'prov-'+p} onClick=${()=>{setAp(p);setEdP(null);setDelP(false);setNewP(null);setErr('');setOk('')}} class=${'px-3 py-1.5 rounded-full text-sm font-bold border '+(ap===p?'text-white':'bg-white text-slate-600')} style=${ap===p?{background:BLUE,borderColor:BLUE}:{}}>${p}</button>`)}
-${ap&&edP===null&&!delP&&html`<span key="prov-actions" class="flex gap-1"><button title="Editar nombre" onClick=${()=>{setEdP(ap);setNewP(null)}} class="p-1.5 rounded border bg-white text-slate-600 hover:bg-slate-100">${Ic('pencil',15)}</button><button title="Eliminar proveedor" onClick=${()=>{setDelP(true);setNewP(null)}} class="p-1.5 rounded border bg-white text-red-600 hover:bg-red-50">${Ic('trash',15)}</button></span>`}
-${edP!==null&&html`<span key="prov-edit" class="flex gap-1"><input autoFocus value=${edP} onChange=${e=>setEdP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')renProv();if(e.key==='Escape')setEdP(null)}} class=${sel}/><button onClick=${renProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:BLUE}}>Guardar</button><button onClick=${()=>setEdP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}
-${delP&&html`<span key="prov-del" class="flex items-center gap-2 text-sm bg-red-50 border border-red-200 rounded px-2 py-1">¿Eliminar <b>${ap}</b>?<button onClick=${delProv} class="px-2 py-0.5 rounded bg-red-600 text-white font-bold">Sí</button><button onClick=${()=>setDelP(false)} class="px-2 text-slate-600">No</button></span>`}
-${newP===null?html`<button key="prov-new-btn" onClick=${()=>{setNewP('');setEdP(null);setDelP(false)}} class="flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-bold border-2 border-dashed" style=${{color:BLUE,borderColor:BLUE}}>${Ic('plus',14)} Nuevo Proveedor</button>`
-:html`<span key="prov-new-form" class="flex gap-1"><input autoFocus placeholder="Nombre del proveedor" value=${newP} onChange=${e=>setNewP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')addProv();if(e.key==='Escape')setNewP(null)}} class=${sel}/><button onClick=${addProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:BLUE}}>Guardar</button><button onClick=${()=>setNewP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}</div>
+<${ProvBar}/>
 ${!weeks.length?html`<div class="p-6 text-center text-slate-500">Primero carga el calendario (pestaña 1).</div>`:html`
 <div class="bg-white border rounded-lg p-3 mb-3"><div class="grid grid-cols-2 md:grid-cols-7 gap-2 items-end text-sm">
 <label class="md:col-span-2 font-bold">Semana (${activeYr})<select class=${sel+' w-full font-normal'} value=${form.w} onChange=${e=>setF('w',e.target.value)}>${weeks.map(w=>html`<option key=${w.n} value=${w.n}>${wl(w)}</option>`)}</select></label>
@@ -439,7 +513,7 @@ ${live&&!err&&html`<span class="text-red-600 text-sm font-bold">${Ic('warn',16,'
 ${ok&&html`<span class="text-emerald-700 text-sm font-bold">${ok}</span>`}</div>
 ${err&&html`<div class="mt-3 rounded-lg bg-red-600 text-white font-bold px-4 py-3">${err}</div>`}</div>
 <div class="overflow-x-auto bg-white border rounded"><table class="border-collapse w-full" style=${{minWidth:1250}}><thead>
-<tr><th colSpan="21" class="text-white py-2 text-base" style=${{background:BLUE}}>PROGRAMACIÓN DE DESPACHOS (${ap||'PROVEEDOR'}) - ${activeYr}</th></tr><tr><th class="border border-slate-400"></th>${DL.slice(0,5).map(x=>html`<th key=${x} colSpan="4" class="border border-slate-400 py-1" style=${{background:'#FFFF00'}}>${x.replace('É','E')}</th>`)}</tr>
+<tr><th colSpan="21" class="text-white py-2 text-base" style=${{background:BLUE}}>PROGRAMACIÓN DE DESPACHOS (${provLabel}) - ${activeYr}</th></tr><tr><th class="border border-slate-400"></th>${DL.slice(0,5).map(x=>html`<th key=${x} colSpan="4" class="border border-slate-400 py-1" style=${{background:'#FFFF00'}}>${x.replace('É','E')}</th>`)}</tr>
 <tr><th class="border border-slate-400 bg-slate-300 px-2">SEM</th>${[0,1,2,3,4].map(d=>html`<${React.Fragment} key=${d}><th class="border border-slate-400 bg-slate-300 px-1">PLACAS</th><th class="border border-slate-400 bg-slate-300 px-1">OC</th><th class="border border-slate-400 bg-slate-300 px-1">BTOS</th><th class="border border-slate-400 bg-slate-300 px-1">${fw?D[d]+' '+fX(addD(fw.start,d)):D[d]}</th><//>`)}</tr></thead>
 <tbody>${Array.from({length:nrows},(_,i)=>html`<tr key=${i}>${i===0&&html`<td rowSpan=${nrows} class="border border-slate-400 text-center font-bold text-lg w-12">${fw?fw.n:''}</td>`}
 ${[0,1,2,3,4].map(d=>{const k=keyFor(fw?fw.n:0,d),e=getDesp(dm,fw?fw.n:0,d)[i];const bad=e&&getRestr(fw?fw.n:0,d).includes(e.finca);
@@ -448,7 +522,8 @@ return html`<${React.Fragment} key=${d}><td class=${'border border-slate-300 h-7
 </div>`}
 
 ${tab==='oc'&&html`<div key="view-oc" class="space-y-4">
-<div class="bg-white border rounded-lg p-3"><div class="font-bold text-sm mb-2" style=${{color:DARK}}>Registrar cupo inicial de Orden de Compra (OC)</div>
+<${ProvBar}/>
+<div class="bg-white border rounded-lg p-3"><div class="font-bold text-sm mb-2" style=${{color:DARK}}>Registrar cupo inicial de Orden de Compra (OC) — Proveedor: ${provLabel}</div>
 <div class="flex flex-wrap gap-2 items-end text-sm">
 <label class="font-bold">OC<input class=${sel+' block w-32 font-normal'} placeholder="40449" value=${ocForm.oc} onChange=${e=>setOcForm(f=>({...f,oc:e.target.value}))}/></label>
 <label class="font-bold">Finca<select class=${sel+' block font-normal'} value=${ocForm.finca} onChange=${e=>setOcForm(f=>({...f,finca:e.target.value}))}><option value="">Seleccionar…</option><optgroup label="Orgánicas">${ORG.map(f=>html`<option key=${f}>${f}</option>`)}</optgroup><optgroup label="Convencionales">${CONV.map(f=>html`<option key=${f}>${f}</option>`)}</optgroup></select></label>
@@ -462,24 +537,28 @@ ${[['pend','Pendientes ('+ocPend.length+')'],['tablero','Tablero por OC'],['hist
 </div>
 
 ${ocSub==='pend'&&html`<div class="overflow-x-auto bg-white border rounded"><table class="w-full border-collapse">
-<thead><tr><th colSpan=${6+activeSemLabels.length} class="py-2 text-white text-sm" style=${{background:DARK}}>ÓRDENES DE COMPRA DISPONIBLES / PENDIENTES</th></tr>
+<thead><tr><th colSpan=${6+activeSemLabels.length} class="py-2 text-white text-sm" style=${{background:DARK}}>ÓRDENES DE COMPRA PENDIENTES — ${provLabel}</th></tr>
 <tr class="text-white" style=${{background:DARK}}><th class="p-2 border">OC</th><th class="p-2 border">FINCA</th><th class="p-2 border">CANT. OC</th>${activeSemLabels.map(s=>html`<th key=${s} class="p-2 border">${s}</th>`)}<th class="p-2 border">BTOS ENTREGADOS</th><th class="p-2 border">%</th><th class="p-2 border">PEND</th></tr></thead>
-<tbody>${ocPend.length===0?html`<tr><td colSpan=${6+activeSemLabels.length} class="p-6 text-center text-slate-500">No hay bultos pendientes. Agrega cupos arriba o ya se agotaron todas las OC.</td></tr>`:ocPend.map(r=>html`<tr key=${r.id} class="text-center"><td class="border p-1.5 font-bold">${r.oc}</td><td class="border p-1.5 text-left font-bold">${r.finca}</td><td class="border p-1.5">${fmtN(r.cant)}</td>${activeSemLabels.map(s=>html`<td key=${s} class="border p-1.5">${fmtN(r.bySem[s])}</td>`)}<td class="border p-1.5 font-bold">${fmtN(r.delivered)}</td><td class="border p-1.5">${r.pct}%</td><td class="border p-1.5 font-bold bg-amber-100">${fmtN(r.pend)}</td></tr>`)}</tbody></table></div>`}
+<tbody>${ocPend.length===0?html`<tr><td colSpan=${6+activeSemLabels.length} class="p-6 text-center text-slate-500">No hay bultos pendientes para ${provLabel}.</td></tr>`:ocPend.map(r=>html`<tr key=${r.id} class="text-center"><td class="border p-1.5 font-bold">${r.oc}</td><td class="border p-1.5 text-left font-bold">${r.finca}</td><td class="border p-1.5">${fmtN(r.cant)}</td>${activeSemLabels.map(s=>html`<td key=${s} class="border p-1.5">${fmtN(r.bySem[s])}</td>`)}<td class="border p-1.5 font-bold">${fmtN(r.delivered)}</td><td class="border p-1.5">${r.pct}%</td><td class="border p-1.5 font-bold bg-amber-100">${fmtN(r.pend)}</td></tr>`)}</tbody>
+${ocPend.length>0&&html`<tfoot><tr class="text-center font-bold bg-slate-100"><td class="border p-1.5"></td><td class="border p-1.5 text-right">TOTAL PENDIENTE:</td><td class="border p-1.5">${fmtN(totPend.cant)}</td>${activeSemLabels.map(s=>html`<td key=${s} class="border p-1.5">${fmtN(totPend.bySem[s])}</td>`)}<td class="border p-1.5">${fmtN(totPend.delivered)}</td><td class="border p-1.5">${totPend.pct}%</td><td class="border p-1.5">${fmtN(totPend.pend)}</td></tr></tfoot>`}</table></div>`}
 
 ${ocSub==='tablero'&&html`<div class="bg-white border rounded p-4 space-y-4">
-<div class="flex items-center gap-2 text-sm"><span class="font-bold">Seleccione OC:</span><select class=${sel+' font-bold'} value=${curSelOc} onChange=${e=>setSelOc(e.target.value)}>${uniqueOcs.map(o=>html`<option key=${o} value=${o}>${o}</option>`)}</select></div>
+<div class="flex flex-wrap items-center justify-between gap-2 text-sm"><div class="font-bold text-base" style=${{color:DARK}}>CONSULTA INDIVIDUAL POR OC: ${curSelOc||'—'} — ${provLabel}</div><div class="flex items-center gap-2"><span class="font-bold">Seleccione OC:</span><select class=${sel+' font-bold'} value=${curSelOc} onChange=${e=>setSelOc(e.target.value)}>${uniqueOcs.map(o=>html`<option key=${o} value=${o}>${o}</option>`)}</select></div></div>
 <div class="overflow-x-auto"><table class="w-full border-collapse">
-<thead><tr class="text-white" style=${{background:DARK}}><th class="p-2 border">OC</th><th class="p-2 border">FINCA</th><th class="p-2 border">CANT. OC</th><th class="p-2 border">BTOS ENTREGADOS</th><th class="p-2 border">%</th><th class="p-2 border">PEND</th></tr></thead>
-<tbody>${ocTableroRows.map(r=>html`<tr key=${r.id} class="text-center"><td class="border p-1.5 font-bold">${r.oc}</td><td class="border p-1.5 text-left font-bold">${r.finca}</td><td class="border p-1.5">${fmtN(r.cant)}</td><td class="border p-1.5">${fmtN(r.delivered)}</td><td class="border p-1.5">${r.pct}%</td><td class=${'border p-1.5 font-bold '+(r.pend>0?'bg-amber-100':'bg-emerald-100 text-emerald-800')}>${fmtN(r.pend)}</td></tr>`)}</tbody></table></div>
-<div class="space-y-2 pt-2"><div class="font-bold text-sm" style=${{color:DARK}}>Bultos Pedidos vs Entregados por Finca</div>
+<thead><tr class="text-white" style=${{background:DARK}}><th class="p-2 border">OC</th><th class="p-2 border">FINCA</th><th class="p-2 border">CANT. OC</th>${activeSemLabels.map(s=>html`<th key=${s} class="p-2 border">${s}</th>`)}<th class="p-2 border">BTOS ENTREGADOS</th><th class="p-2 border">%</th><th class="p-2 border">PEND</th></tr></thead>
+<tbody>${ocTableroRows.map(r=>html`<tr key=${r.id} class="text-center"><td class="border p-1.5 font-bold">${r.oc}</td><td class="border p-1.5 text-left font-bold">${r.finca}</td><td class="border p-1.5">${fmtN(r.cant)}</td>${activeSemLabels.map(s=>html`<td key=${s} class="border p-1.5">${fmtN(r.bySem[s])}</td>`)}<td class="border p-1.5">${fmtN(r.delivered)}</td><td class="border p-1.5">${r.pct}%</td><td class=${'border p-1.5 font-bold '+(r.pend>0?'bg-amber-100':'bg-emerald-100 text-emerald-800')}>${fmtN(r.pend)}</td></tr>`)}</tbody>
+${ocTableroRows.length>0&&html`<tfoot><tr class="text-center font-bold bg-slate-100"><td class="border p-1.5"></td><td class="border p-1.5 text-right">TOTAL:</td><td class="border p-1.5">${fmtN(totTab.cant)}</td>${activeSemLabels.map(s=>html`<td key=${s} class="border p-1.5">${fmtN(totTab.bySem[s])}</td>`)}<td class="border p-1.5">${fmtN(totTab.delivered)}</td><td class="border p-1.5">${totTab.pct}%</td><td class="border p-1.5">${fmtN(totTab.pend)}</td></tr></tfoot>`}</table></div>
+<div class="space-y-2 pt-2"><div class="font-bold text-sm" style=${{color:DARK}}>Bultos Pedidos vs Entregados por Finca — ${provLabel}</div>
 ${ocTableroRows.map(r=>html`<div key=${'bar-'+r.id} class="text-xs"><div class="flex justify-between font-bold mb-0.5"><span>${r.finca}</span><span>${fmtN(r.delivered)} / ${fmtN(r.cant)} (${r.pct}%)</span></div><div class="w-full h-4 bg-slate-200 rounded overflow-hidden"><div class="h-full bg-emerald-600" style=${{width:Math.min(100,r.pct)+'%'}}></div></div></div>`)}</div></div>`}
 
 ${ocSub==='hist'&&html`<div class="overflow-x-auto bg-white border rounded"><table class="w-full border-collapse">
-<thead><tr class="text-white" style=${{background:DARK}}><th class="p-2 border">OC</th><th class="p-2 border">FINCA</th><th class="p-2 border">CANT. OC</th>${activeSemLabels.map(s=>html`<th key=${s} class="p-2 border">${s}</th>`)}<th class="p-2 border">BTOS ENTREGADOS</th><th class="p-2 border">%</th><th class="p-2 border">PEND</th><th class="p-2 border">ORDEN</th><th class="p-2 border"></th></tr></thead>
+<thead><tr><th colSpan=${8+activeSemLabels.length} class="py-2 text-white text-sm" style=${{background:DARK}}>HISTORIAL COMPLETO DE OC — ${provLabel}</th></tr>
+<tr class="text-white" style=${{background:DARK}}><th class="p-2 border">OC</th><th class="p-2 border">FINCA</th><th class="p-2 border">CANT. OC</th>${activeSemLabels.map(s=>html`<th key=${s} class="p-2 border">${s}</th>`)}<th class="p-2 border">BTOS ENTREGADOS</th><th class="p-2 border">%</th><th class="p-2 border">PEND</th><th class="p-2 border">ORDEN</th><th class="p-2 border"></th></tr></thead>
 <tbody>${ocHist.map(r=>html`<tr key=${r.id} class="text-center"><td class="border p-1.5 font-bold">${r.oc}</td><td class="border p-1.5 text-left font-bold">${r.finca}</td><td class="border p-1.5">${fmtN(r.cant)}</td>${activeSemLabels.map(s=>html`<td key=${s} class="border p-1.5">${fmtN(r.bySem[s])}</td>`)}<td class="border p-1.5">${fmtN(r.delivered)}</td><td class="border p-1.5">${r.pct}%</td><td class="border p-1.5 font-bold">${fmtN(r.pend)}</td><td class="border p-1.5">${r.ordenPend}</td><td class="border p-1.5"><button onClick=${()=>delOcItem(r.id)} class="text-red-600" title="Eliminar cupo">${Ic('trash',14)}</button></td></tr>`)}</tbody></table></div>`}
 
 ${ocSub==='lista'&&html`<div class="overflow-x-auto bg-white border rounded"><table class="w-full border-collapse">
-<thead><tr class="text-white" style=${{background:DARK}}><th class="p-2 border">OC</th><th class="p-2 border">TOTAL PEDIDO</th><th class="p-2 border">TOTAL ENTREGADO</th><th class="p-2 border">DISPONIBLE / PEND</th><th class="p-2 border">ESTADO</th></tr></thead>
+<thead><tr><th colSpan="5" class="py-2 text-white text-sm" style=${{background:DARK}}>RESUMEN DE ÓRDENES DE COMPRA — ${provLabel}</th></tr>
+<tr class="text-white" style=${{background:DARK}}><th class="p-2 border">OC</th><th class="p-2 border">TOTAL PEDIDO</th><th class="p-2 border">TOTAL ENTREGADO</th><th class="p-2 border">DISPONIBLE / PEND</th><th class="p-2 border">ESTADO</th></tr></thead>
 <tbody>${listaOc.map(r=>html`<tr key=${r.oc} class="text-center"><td class="border p-1.5 font-bold">${r.oc}</td><td class="border p-1.5">${fmtN(r.pedido)}</td><td class="border p-1.5">${fmtN(r.entregado)}</td><td class="border p-1.5 font-bold">${fmtN(r.pend)}</td><td class=${'border p-1.5 font-bold '+(r.estado==='AGOTADA'?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800')}>${r.estado}</td></tr>`)}</tbody></table></div>`}
 </div>`}
 
