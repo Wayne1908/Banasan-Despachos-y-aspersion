@@ -55,49 +55,6 @@ class EB extends React.Component{
   }
 }
 
-/* ---- Generador de gráfica PNG para incrustar en Excel (TABLERO) ---- */
-function makeChartPng(rows,title){
-  if(!rows.length)return null;
-  const W=920,H=420,padL=75,padR=165,padT=65,padB=70;
-  const cw=W-padL-padR,ch=H-padT-padB;
-  const c=document.createElement('canvas');c.width=W;c.height=H;
-  const x=c.getContext('2d');
-  x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
-  x.strokeStyle='#cbd5e1';x.lineWidth=1;x.strokeRect(1,1,W-2,H-2);
-  x.fillStyle='#0f172a';x.font='bold 20px Calibri, sans-serif';x.textAlign='center';
-  x.fillText(title,W/2,36);
-  const rawMax=Math.max(100,...rows.map(r=>Math.max(r.cant,r.delivered)));
-  const step=Math.pow(10,Math.floor(Math.log10(rawMax)))/2;
-  const maxV=Math.ceil(rawMax/step)*step;
-  const ticks=5;
-  x.font='12px Calibri, sans-serif';x.textAlign='right';
-  for(let i=0;i<=ticks;i++){
-    const v=(maxV/ticks)*i;
-    const y=padT+ch-(v/maxV)*ch;
-    x.strokeStyle='#cbd5e1';x.beginPath();x.moveTo(padL,y);x.lineTo(padL+cw,y);x.stroke();
-    x.fillStyle='#334155';x.fillText(fmtN(Math.round(v)),padL-8,y+4);
-  }
-  x.save();x.translate(22,padT+ch/2);x.rotate(-Math.PI/2);x.textAlign='center';x.font='bold 13px Calibri, sans-serif';x.fillStyle='#0f172a';x.fillText('Bultos',0,0);x.restore();
-  x.font='bold 13px Calibri, sans-serif';x.textAlign='center';x.fillText('Finca',padL+cw/2,H-18);
-  const gw=cw/rows.length;const bw=Math.min(42,gw*0.33);
-  rows.forEach((r,i)=>{
-    const cx=padL+i*gw+gw/2;
-    const h1=(r.cant/maxV)*ch,h2=(r.delivered/maxV)*ch;
-    x.fillStyle='#2C5B85';x.fillRect(cx-bw-2,padT+ch-h1,bw,h1);
-    x.fillStyle='#46B049';x.fillRect(cx+2,padT+ch-h2,bw,h2);
-    x.fillStyle='#1e293b';x.font='11px Calibri, sans-serif';x.textAlign='center';
-    const lbl=r.finca.length>14?r.finca.slice(0,14)+'…':r.finca;
-    x.fillText(lbl,cx,padT+ch+18);
-  });
-  x.strokeStyle='#475569';x.beginPath();x.moveTo(padL,padT+ch);x.lineTo(padL+cw,padT+ch);x.stroke();
-  const lx=padL+cw+22,ly=padT+ch/2-18;
-  x.fillStyle='#2C5B85';x.fillRect(lx,ly,12,12);
-  x.fillStyle='#0f172a';x.font='12px Calibri, sans-serif';x.textAlign='left';x.fillText('CANT. OC',lx+18,ly+10);
-  x.fillStyle='#46B049';x.fillRect(lx,ly+26,12,12);
-  x.fillStyle='#0f172a';x.fillText('BTOS ENTREGADOS',lx+18,ly+36);
-  return c.toDataURL('image/png');
-}
-
 /* ---- Filtro estricto de las 18 fincas oficiales de Banasan ---- */
 const CN={};ALL.forEach(f=>CN[norm(f)]=f);
 const PAT=[...Object.keys(CN).map(k=>[k,CN[k]]),['LA CEIBA','CEIBA'],['VIJAGUAL BUFFER','VIJAGUAL'],['MERCEDES','LAS MERCEDES'],['JOSEFINA MARIA TERESA','JOSEFINA MT'],['JOSEFINA M T','JOSEFINA MT'],['MARIA TERESA','JOSEFINA MT'],['JOSEFINA','JOSEFINA MT'],['GISELLE','GISELLE BEATRIZ'],['LOS ANGELES','ANGELES'],['NARANJITO','NARANJITOS'],['MARTES','MARTE']].sort((a,b)=>b[0].length-a[0].length);
@@ -365,7 +322,7 @@ ${delP&&html`<span key="prov-del" class="flex items-center gap-2 text-sm bg-red-
 ${newP===null?html`<button key="prov-new-btn" onClick=${()=>{setNewP('');setEdP(null);setDelP(false)}} class="flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-bold border-2 border-dashed" style=${{color:BLUE,borderColor:BLUE}}>${Ic('plus',14)} Nuevo Proveedor</button>`
 :html`<span key="prov-new-form" class="flex gap-1"><input autoFocus placeholder="Nombre del proveedor" value=${newP} onChange=${e=>setNewP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')addProv();if(e.key==='Escape')setNewP(null)}} class=${sel}/><button onClick=${addProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:BLUE}}>Guardar</button><button onClick=${()=>setNewP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}</div>`;
 
-/* ---- Exportar Excel completo (6 pestañas, flechita desplegable en TABLERO!C3, fórmulas reales, autofiltros y gráfica) ---- */
+/* ---- Exportar Excel completo (6 pestañas, flechita desplegable en TABLERO!C3, fórmulas reales y autofiltros) ---- */
 async function exportX(){try{
 const wb=new ExcelJS.Workbook();const th={style:'thin',color:{argb:'FF000000'}},med={style:'medium',color:{argb:'FF000000'}},bd={top:th,left:th,bottom:th,right:th};
 const put=(ws,r,c,v,o={})=>{const x=ws.getCell(r,c);x.value=v;x.border=o.bt?{top:th,bottom:med,left:th,right:th}:bd;x.alignment={horizontal:o.l?'left':'center',vertical:'middle',wrapText:true};x.font={name:'Calibri',size:o.sz||11,bold:!!o.b,color:{argb:o.col||'FF000000'}};if(o.bg)x.fill={type:'pattern',pattern:'solid',fgColor:{argb:o.bg}};if(o.nf)x.numFmt=o.nf};
@@ -392,9 +349,7 @@ w2.autoFilter='A2:H2';
 const sCols=activeSemLabels.length?activeSemLabels:['ENTREGAS'];
 const entColIdx=4+sCols.length;
 const entColLet=colLet(entColIdx);
-const pctColLet=colLet(entColIdx+1);
 const pendColLet=colLet(entColIdx+2);
-const ordColLet=colLet(entColIdx+3);
 const lastSemLet=colLet(3+sCols.length);
 const maxHistRow=Math.max(3,2+ocHist.length);
 
@@ -413,7 +368,7 @@ put(w3,tr3,1,'',{bg:TOTBG,bt:1});put(w3,tr3,2,'TOTAL PENDIENTE:',{b:1,bg:TOTBG,b
 sCols.forEach((sl,si)=>put(w3,tr3,4+si,totPend.bySem[sl]||0,{b:1,bg:TOTBG,nf:'#,##0',bt:1}));
 put(w3,tr3,entColIdx,totPend.delivered,{b:1,bg:TOTBG,nf:'#,##0',bt:1});put(w3,tr3,entColIdx+1,totPend.pct/100,{b:1,bg:TOTBG,nf:'0%',bt:1});put(w3,tr3,entColIdx+2,totPend.pend,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
 
-// Hoja 4: TABLERO (con flechita desplegable en C3, fórmulas dinámicas y gráfica)
+// Hoja 4: TABLERO (con flechita desplegable en C3 y fórmulas dinámicas)
 const w4=wb.addWorksheet('TABLERO');
 const hdr4=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND'];
 const maxRows4=Math.max(1,...uniqueOcs.map(o=>ocHist.filter(x=>x.oc===o).length),5);
@@ -444,10 +399,8 @@ for(let c=3;c<=entColIdx;c++){const cl=colLet(c);const ct=w4.getCell(tr4,c);ct.v
 const cTotPct=w4.getCell(tr4,entColIdx+1);cTotPct.value={formula:`=IF(C${tr4}=0,0,${entColLet}${tr4}/C${tr4})`};cTotPct.fill={type:'pattern',pattern:'solid',fgColor:{argb:TOTBG}};cTotPct.border={top:th,bottom:med,left:th,right:th};cTotPct.alignment={horizontal:'center',vertical:'middle'};cTotPct.font={name:'Calibri',size:11,bold:true};cTotPct.numFmt='0%';
 const cTotPend=w4.getCell(tr4,entColIdx+2);cTotPend.value={formula:`=SUM(${pendColLet}6:${pendColLet}${tr4-1})`};cTotPend.fill={type:'pattern',pattern:'solid',fgColor:{argb:TOTBG}};cTotPend.border={top:th,bottom:med,left:th,right:th};cTotPend.alignment={horizontal:'center',vertical:'middle'};cTotPend.font={name:'Calibri',size:11,bold:true};cTotPend.numFmt='#,##0';
 w4.addConditionalFormatting({ref:`${pendColLet}6:${pendColLet}${tr4-1}`,rules:[{type:'cellIs',operator:'greaterThan',formulae:[0],style:{fill:{type:'pattern',pattern:'solid',fgColor:{argb:PND}},font:{bold:true,color:{argb:'FF000000'}}}},{type:'cellIs',operator:'equal',formulae:[0],style:{fill:{type:'pattern',pattern:'solid',fgColor:{argb:OKC}},font:{bold:true,color:{argb:'FF006100'}}}}]});
-const chartPng=makeChartPng(ocTableroRows,`Bultos Pedidos vs Entregados por Finca (${provLabel}${curSelOc?' - OC '+curSelOc:''})`);
-if(chartPng){const imgId=wb.addImage({base64:chartPng,extension:'png'});w4.addImage(imgId,{tl:{col:0,row:tr4+1},ext:{width:760,height:347}})}
 
-// Hoja 5: HISTORIAL (con autofiltros y fórmulas exactas como en tu Excel)
+// Hoja 5: HISTORIAL (con autofiltros y fórmulas)
 const w5=wb.addWorksheet('HISTORIAL');
 const hdr5=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND','ORDEN_PEND'];
 hdr5.forEach((_,i)=>w5.getColumn(i+1).width=i===1?22:14);
