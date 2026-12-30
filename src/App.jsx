@@ -135,7 +135,7 @@ const [weeks,setWeeks]=useState([]),[activeYr,setActiveYr]=useState(2026),[numWk
 const [restr,setRestr]=useState({}),[calF,setCalF]=useState([]),[aspF,setAspF]=useState([]);
 const [provs,setProvs]=useState([]),[ap,setAp]=useState(''),[newP,setNewP]=useState(null),[desp,setDesp]=useState({}),[conf,setConf]=useState(0),[edP,setEdP]=useState(null),[delP,setDelP]=useState(false);
 const [ocs,setOcs]=useState([]);
-const [ocSub,setOcSub]=useState('lista'),[expOc,setExpOc]=useState({}),[selOc,setSelOc]=useState(''),[rowOcMap,setRowOcMap]=useState({}),[showAllSems,setShowAllSems]=useState(false),[ocForm,setOcForm]=useState({oc:'',finca:'',cant:''}),[ocMsg,setOcMsg]=useState('');
+const [ocSub,setOcSub]=useState('lista'),[ocType,setOcType]=useState('ORG'),[expOc,setExpOc]=useState({}),[selOc,setSelOc]=useState(''),[rowOcMap,setRowOcMap]=useState({}),[showAllSems,setShowAllSems]=useState(false),[ocForm,setOcForm]=useState({oc:'',finca:'',cant:''}),[ocMsg,setOcMsg]=useState('');
 const [flt,setFlt]=useState(''),[onlyB,setOnlyB]=useState(false),[form,setForm]=useState({w:'',d:'0',placa:'',oc:'',factura:'',btos:'',finca:''});
 const [err,setErr]=useState(''),[ok,setOk]=useState(''),[toast,setToast]=useState(''),[yr,setYr]=useState(2026);
 const upd=(set,id,p)=>set(a=>a.map(x=>x.id===id?{...x,...p}:x));
@@ -293,7 +293,7 @@ setOcs(a=>a.map(x=>x.prov===ap?{...x,prov:n}:x));
 setAp(n);setEdP(null)};
 const delProv=()=>{const r=safeProvs.filter(x=>x!==ap);setProvs(r);setDesp(s=>{const {[ap]:_x,...rest}=s;return rest});setOcs(a=>a.filter(x=>x.prov!==ap));setAp(r[0]||'');setDelP(false);setErr('');setOk('');setRowOcMap({});setExpOc({});setShowAllSems(false)};
 
-/* ---- Control de Órdenes de Compra (OC) POR PROVEEDOR ---- */
+/* ---- Control de Órdenes de Compra (OC) POR PROVEEDOR (separando Orgánicas y Convencionales) ---- */
 const addOcItem=()=>{
 if(!ap){setOcMsg('Primero crea o selecciona un proveedor.');return}
 const oc=ocForm.oc.trim(),finca=ocForm.finca,cant=+ocForm.cant;
@@ -301,6 +301,7 @@ if(!oc||!finca||!(cant>0)){setOcMsg('Completa OC, Finca y una cantidad válida (
 const existing=ocs.find(x=>x.prov===ap&&x.oc===oc&&x.finca===finca);
 if(existing){setOcs(a=>a.map(x=>x.id===existing.id?{...x,cant}:x));setOcMsg(`Actualizado cupo ${ap} · OC ${oc} - ${finca} (${fmtN(cant)} btos).`)}
 else{setOcs(a=>[...a,{id:Date.now()+Math.random(),prov:ap,oc,finca,cant}]);setOcMsg(`Agregada ${ap} · OC ${oc} - ${finca} (${fmtN(cant)} btos).`)}
+setOcType(CONV.includes(finca)?'CONV':'ORG');
 setSelOc(oc);
 setOcForm(f=>({...f,cant:''}))};
 const delOcItem=id=>setOcs(a=>a.filter(x=>x.id!==id));
@@ -337,16 +338,6 @@ let pendIdx=0;
 const ocHist=ocRows.map(r=>({...r,ordenPend:r.pend>0?++pendIdx:''}));
 const ocPend=ocHist.filter(r=>r.pend>0);
 const uniqueOcs=[...new Set(provOcs.map(x=>x.oc))];
-const curSelOc=selOc==='ALL'?'ALL':(selOc&&uniqueOcs.includes(selOc)?selOc:(uniqueOcs[0]||''));
-const baseTabRows=curSelOc==='ALL'?ocHist:ocHist.filter(r=>r.oc===curSelOc);
-const ocTableroRows=baseTabRows.map(r=>{
-  const overrideOc=rowOcMap[r.id];
-  if(overrideOc&&overrideOc!==r.oc){
-    const match=ocHist.find(x=>x.oc===overrideOc&&x.finca===r.finca);
-    if(match)return {...match,_baseId:r.id,_baseOc:r.oc};
-  }
-  return {...r,_baseId:r.id,_baseOc:r.oc};
-});
 const listaOc=uniqueOcs.map(oc=>{
   const rs=ocHist.filter(r=>r.oc===oc);
   const pendRows=rs.filter(r=>r.pend>0);
@@ -355,14 +346,45 @@ const listaOc=uniqueOcs.map(oc=>{
   const pend=Math.max(0,pedido-entregado);
   return {oc,pedido,entregado,pend,estado:pend<=0?'AGOTADA':'EN PROCESO',pendRows};
 });
+
+/* ---- Filtrado por tipo de finca (Orgánicas vs Convencionales) para la web ---- */
+const typeSet=ocType==='ORG'?ORG:CONV;
+const typeLabel=ocType==='ORG'?'ORGÁNICAS':'CONVENCIONALES';
+const viewOcHist=ocHist.filter(r=>typeSet.includes(r.finca));
+const viewOcPend=viewOcHist.filter(r=>r.pend>0);
+const viewUniqueOcs=[...new Set(viewOcHist.map(x=>x.oc))];
+const viewCurSelOc=selOc==='ALL'?'ALL':(selOc&&viewUniqueOcs.includes(selOc)?selOc:(viewUniqueOcs[0]||''));
+const viewBaseTabRows=viewCurSelOc==='ALL'?viewOcHist:viewOcHist.filter(r=>r.oc===viewCurSelOc);
+const viewTableroRows=viewBaseTabRows.map(r=>{
+  const overrideOc=rowOcMap[r.id];
+  if(overrideOc&&overrideOc!==r.oc){
+    const match=viewOcHist.find(x=>x.oc===overrideOc&&x.finca===r.finca);
+    if(match)return {...match,_baseId:r.id,_baseOc:r.oc};
+  }
+  return {...r,_baseId:r.id,_baseOc:r.oc};
+});
+const viewListaOc=viewUniqueOcs.map(oc=>{
+  const rs=viewOcHist.filter(r=>r.oc===oc);
+  const pendRows=rs.filter(r=>r.pend>0);
+  const pedido=rs.reduce((s,r)=>s+r.cant,0);
+  const entregado=rs.reduce((s,r)=>s+r.delivered,0);
+  const pend=Math.max(0,pedido-entregado);
+  return {oc,pedido,entregado,pend,estado:pend<=0?'AGOTADA':'EN PROCESO',pendRows};
+});
+
 const sumRows=rs=>{const bySem={};activeSemLabels.forEach(s=>bySem[s]=rs.reduce((a,r)=>a+(r.bySem[s]||0),0));
 const cant=rs.reduce((a,r)=>a+r.cant,0),delivered=rs.reduce((a,r)=>a+r.delivered,0),pend=rs.reduce((a,r)=>a+r.pend,0);
 return {cant,bySem,delivered,pend,pct:cant>0?Math.round((delivered/cant)*100):0}};
-const totPend=sumRows(ocPend),totTab=sumRows(ocTableroRows);
-const tableroTitle=curSelOc==='ALL'?`TODAS LAS OC COMBINADAS — ${provLabel}`:`CONSULTA INDIVIDUAL POR OC: ${curSelOc||'—'} — ${provLabel}`;
+const totPend=sumRows(ocPend),viewTotTab=sumRows(viewTableroRows);
+const curSelOc=selOc==='ALL'?'ALL':(selOc&&uniqueOcs.includes(selOc)?selOc:(uniqueOcs[0]||''));
+const tableroTitle=viewCurSelOc==='ALL'?`TODAS LAS OC (${typeLabel}) — ${provLabel}`:`CONSULTA INDIVIDUAL POR OC: ${viewCurSelOc||'—'} (${typeLabel}) — ${provLabel}`;
 
 const toggleOc=oc=>setExpOc(m=>({...m,[oc]:!m[oc]}));
 const SemToggleBtn=()=>hiddenSemCount>0?html`<button onClick=${()=>setShowAllSems(v=>!v)} class="px-2.5 py-1 text-xs rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">${showAllSems?'Ocultar anteriores ▶':`◀ Ver ${hiddenSemCount} sem. anteriores`}</button>`:null;
+const TypeSwitch=()=>html`<div class="inline-flex items-center rounded border border-slate-300 bg-white overflow-hidden text-xs font-bold shadow-sm">
+  <button onClick=${()=>{setOcType('ORG');setRowOcMap({});setExpOc({})}} class=${'px-3 py-1.5 flex items-center gap-1 '+(ocType==='ORG'?'text-white':'text-slate-600 hover:bg-slate-100')} style=${ocType==='ORG'?{background:HDR}:{}}>Orgánicas (${ocHist.filter(r=>ORG.includes(r.finca)).length})</button>
+  <button onClick=${()=>{setOcType('CONV');setRowOcMap({});setExpOc({})}} class=${'px-3 py-1.5 flex items-center gap-1 border-l border-slate-300 '+(ocType==='CONV'?'text-white':'text-slate-600 hover:bg-slate-100')} style=${ocType==='CONV'?{background:HDR}:{}}>▸ Convencionales (${ocHist.filter(r=>CONV.includes(r.finca)).length})</button>
+</div>`;
 
 /* ---- Barra reutilizable de Proveedores ---- */
 const ProvBar=({dark=false})=>html`<div class="flex flex-wrap items-center gap-2 mb-3"><span class="font-bold text-sm text-slate-700">Proveedor:</span>
@@ -565,16 +587,19 @@ ${ocMsg&&html`<span class="text-xs font-bold text-slate-700">${ocMsg}</span>`}
 </div></div>
 
 <div class="flex flex-wrap items-center justify-between gap-2">
-  <div class="flex gap-1.5 flex-wrap">
-  ${[['lista','Lista de OC / Pendientes ('+ocPend.length+')'],['tablero','Tablero por OC'],['hist','Historial']].map(([k,l])=>html`<button key=${k} onClick=${()=>setOcSub(k)} class=${'px-3 py-1.5 rounded text-xs font-bold border '+(ocSub===k?'text-white':'bg-white text-slate-700 border-slate-300 hover:bg-slate-100')} style=${ocSub===k?{background:DARK,borderColor:DARK}:{}}>${l}</button>`)}
+  <div class="flex gap-1.5 flex-wrap items-center">
+  ${[['lista','Lista de OC / Pendientes ('+viewOcPend.length+')'],['tablero','Tablero por OC'],['hist','Historial']].map(([k,l])=>html`<button key=${k} onClick=${()=>setOcSub(k)} class=${'px-3 py-1.5 rounded text-xs font-bold border '+(ocSub===k?'text-white':'bg-white text-slate-700 border-slate-300 hover:bg-slate-100')} style=${ocSub===k?{background:DARK,borderColor:DARK}:{}}>${l}</button>`)}
   </div>
-  <${SemToggleBtn}/>
+  <div class="flex gap-2 flex-wrap items-center">
+    <${TypeSwitch}/>
+    <${SemToggleBtn}/>
+  </div>
 </div>
 
 ${ocSub==='lista'&&html`<div class="overflow-x-auto bg-white border border-slate-300 rounded shadow-sm"><table class="w-full border-collapse">
-<thead><tr><th colSpan="5" class="py-2 text-white text-sm" style=${{background:DARK}}>LISTA DE ÓRDENES DE COMPRA Y PENDIENTES — ${provLabel}</th></tr>
+<thead><tr><th colSpan="5" class="py-2 text-white text-sm" style=${{background:DARK}}>LISTA DE ÓRDENES DE COMPRA Y PENDIENTES (${typeLabel}) — ${provLabel}</th></tr>
 <tr class="text-white" style=${{background:HDR}}><th class="p-2 border border-slate-500">OC</th><th class="p-2 border border-slate-500">TOTAL PEDIDO</th><th class="p-2 border border-slate-500">TOTAL ENTREGADO</th><th class="p-2 border border-slate-500">DISPONIBLE / PEND</th><th class="p-2 border border-slate-500">ESTADO</th></tr></thead>
-<tbody>${listaOc.length===0?html`<tr><td colSpan="5" class="p-6 text-center text-slate-500">No hay órdenes de compra registradas para ${provLabel}.</td></tr>`:listaOc.map(r=>{
+<tbody>${viewListaOc.length===0?html`<tr><td colSpan="5" class="p-6 text-center text-slate-500">No hay órdenes de compra de fincas ${typeLabel.toLowerCase()} registradas para ${provLabel}.</td></tr>`:viewListaOc.map(r=>{
   const hasPend=r.pend>0&&r.pendRows.length>0;
   const isOpen=hasPend&&!!expOc[r.oc];
   const subTot=hasPend?sumRows(r.pendRows):null;
@@ -604,17 +629,17 @@ ${ocSub==='tablero'&&html`<div class="bg-white border border-slate-300 rounded s
   <div class="font-bold text-base" style=${{color:DARK}}>${tableroTitle}</div>
   <div class="flex flex-wrap items-center gap-2">
     <span class="font-bold text-slate-700">Vista:</span>
-    <select class=${sel+' font-bold'} value=${curSelOc} onChange=${e=>{setSelOc(e.target.value);setRowOcMap({})}}>
+    <select class=${sel+' font-bold'} value=${viewCurSelOc} onChange=${e=>{setSelOc(e.target.value);setRowOcMap({})}}>
       <option value="ALL">Todas las OC (Combinado)</option>
-      ${uniqueOcs.map(o=>html`<option key=${o} value=${o}>OC ${o}</option>`)}
+      ${viewUniqueOcs.map(o=>html`<option key=${o} value=${o}>OC ${o}</option>`)}
     </select>
     ${Object.keys(rowOcMap).length>0&&html`<button onClick=${()=>setRowOcMap({})} class="px-2 py-1 text-xs rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">Restablecer</button>`}
   </div>
 </div>
 <div class="overflow-x-auto"><table class="w-full border-collapse">
 <thead><tr class="text-white" style=${{background:HDR}}><th class="p-2 border border-slate-500">OC</th><th class="p-2 border border-slate-500">FINCA</th><th class="p-2 border border-slate-500">CANT. OC</th>${visibleSemLabels.map(s=>html`<th key=${s} class="p-2 border border-slate-500">${s}</th>`)}<th class="p-2 border border-slate-500">BTOS ENTREGADOS</th><th class="p-2 border border-slate-500">%</th><th class="p-2 border border-slate-500">PEND</th></tr></thead>
-<tbody>${ocTableroRows.map(r=>{
-  const altOcs=uniqueOcs.filter(o=>o===r.oc||ocHist.some(x=>x.oc===o&&x.finca===r.finca));
+<tbody>${viewTableroRows.length===0?html`<tr><td colSpan=${6+visibleSemLabels.length} class="p-6 text-center text-slate-500">No hay registros de fincas ${typeLabel.toLowerCase()} para mostrar.</td></tr>`:viewTableroRows.map(r=>{
+  const altOcs=viewUniqueOcs.filter(o=>o===r.oc||viewOcHist.some(x=>x.oc===o&&x.finca===r.finca));
   return html`<tr key=${r._baseId+'-'+r.oc} class="text-center bg-white">
     <td class="border border-slate-200 p-1 font-bold text-slate-800">
       ${altOcs.length>1?html`<select class="border border-slate-300 rounded px-1.5 py-0.5 text-xs font-bold bg-white cursor-pointer" value=${r.oc} onChange=${e=>setRowOcMap(m=>({...m,[r._baseId]:e.target.value}))}>${altOcs.map(o=>html`<option key=${o} value=${o}>${o}</option>`)}</select>`:r.oc}
@@ -627,14 +652,14 @@ ${ocSub==='tablero'&&html`<div class="bg-white border border-slate-300 rounded s
     <td class=${'border border-slate-200 p-1.5 font-bold '+(r.pend>0?'bg-amber-100 text-amber-800':'bg-emerald-100 text-emerald-800')}>${fmtN(r.pend)}</td>
   </tr>`;
 })}</tbody>
-${ocTableroRows.length>0&&html`<tfoot><tr class="text-center font-bold bg-slate-100 text-slate-900"><td class="border border-slate-300 p-1.5"></td><td class="border border-slate-300 p-1.5 text-right">TOTAL:</td><td class="border border-slate-300 p-1.5">${fmtN(totTab.cant)}</td>${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-300 p-1.5">${fmtN(totTab.bySem[s])}</td>`)}<td class="border border-slate-300 p-1.5">${fmtN(totTab.delivered)}</td><td class="border border-slate-300 p-1.5">${totTab.pct}%</td><td class="border border-slate-300 p-1.5">${fmtN(totTab.pend)}</td></tr></tfoot>`}</table></div>
-<div class="space-y-2 pt-2"><div class="font-bold text-sm" style=${{color:DARK}}>Bultos Pedidos vs Entregados por Finca — ${provLabel}</div>
-${ocTableroRows.map(r=>html`<div key=${'bar-'+r._baseId+'-'+r.oc} class="text-xs"><div class="flex justify-between font-bold text-slate-700 mb-0.5"><span>${r.finca} (OC ${r.oc})</span><span>${fmtN(r.delivered)} / ${fmtN(r.cant)} (${r.pct}%)</span></div><div class="w-full h-4 bg-slate-200 rounded overflow-hidden"><div class="h-full bg-emerald-600" style=${{width:Math.min(100,r.pct)+'%'}}></div></div></div>`)}</div></div>`}
+${viewTableroRows.length>0&&html`<tfoot><tr class="text-center font-bold bg-slate-100 text-slate-900"><td class="border border-slate-300 p-1.5"></td><td class="border border-slate-300 p-1.5 text-right">TOTAL:</td><td class="border border-slate-300 p-1.5">${fmtN(viewTotTab.cant)}</td>${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-300 p-1.5">${fmtN(viewTotTab.bySem[s])}</td>`)}<td class="border border-slate-300 p-1.5">${fmtN(viewTotTab.delivered)}</td><td class="border border-slate-300 p-1.5">${viewTotTab.pct}%</td><td class="border border-slate-300 p-1.5">${fmtN(viewTotTab.pend)}</td></tr></tfoot>`}</table></div>
+${viewTableroRows.length>0&&html`<div class="space-y-2 pt-2"><div class="font-bold text-sm" style=${{color:DARK}}>Bultos Pedidos vs Entregados por Finca (${typeLabel}) — ${provLabel}</div>
+${viewTableroRows.map(r=>html`<div key=${'bar-'+r._baseId+'-'+r.oc} class="text-xs"><div class="flex justify-between font-bold text-slate-700 mb-0.5"><span>${r.finca} (OC ${r.oc})</span><span>${fmtN(r.delivered)} / ${fmtN(r.cant)} (${r.pct}%)</span></div><div class="w-full h-4 bg-slate-200 rounded overflow-hidden"><div class="h-full bg-emerald-600" style=${{width:Math.min(100,r.pct)+'%'}}></div></div></div>`)}</div>`}</div>`}
 
 ${ocSub==='hist'&&html`<div class="overflow-x-auto bg-white border border-slate-300 rounded shadow-sm"><table class="w-full border-collapse">
-<thead><tr><th colSpan=${8+visibleSemLabels.length} class="py-2 text-white text-sm" style=${{background:DARK}}>HISTORIAL COMPLETO DE OC — ${provLabel}</th></tr>
+<thead><tr><th colSpan=${8+visibleSemLabels.length} class="py-2 text-white text-sm" style=${{background:DARK}}>HISTORIAL COMPLETO DE OC (${typeLabel}) — ${provLabel}</th></tr>
 <tr class="text-white" style=${{background:HDR}}><th class="p-2 border border-slate-500">OC</th><th class="p-2 border border-slate-500">FINCA</th><th class="p-2 border border-slate-500">CANT. OC</th>${visibleSemLabels.map(s=>html`<th key=${s} class="p-2 border border-slate-500">${s}</th>`)}<th class="p-2 border border-slate-500">BTOS ENTREGADOS</th><th class="p-2 border border-slate-500">%</th><th class="p-2 border border-slate-500">PEND</th><th class="p-2 border border-slate-500">ORDEN_PEND</th><th class="p-2 border border-slate-500"></th></tr></thead>
-<tbody>${ocHist.map(r=>html`<tr key=${r.id} class="text-center bg-white hover:bg-slate-50"><td class="border border-slate-200 p-1.5 font-bold text-slate-800">${r.oc}</td><td class="border border-slate-200 p-1.5 text-left font-bold text-slate-800">${r.finca}</td><td class="border border-slate-200 p-1.5">${fmtN(r.cant)}</td>${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-200 p-1.5">${fmtN(r.bySem[s])}</td>`)}<td class="border border-slate-200 p-1.5">${fmtN(r.delivered)}</td><td class="border border-slate-200 p-1.5">${r.pct}%</td><td class=${'border border-slate-200 p-1.5 font-bold '+(r.pend>0?'bg-amber-100 text-amber-800':'bg-emerald-100 text-emerald-800')}>${fmtN(r.pend)}</td><td class="border border-slate-200 p-1.5">${r.ordenPend}</td><td class="border border-slate-200 p-1.5"><button onClick=${()=>delOcItem(r.id)} class="text-slate-400 hover:text-red-600 transition-colors" title="Eliminar cupo">${Ic('trash',14)}</button></td></tr>`)}</tbody></table></div>`}
+<tbody>${viewOcHist.length===0?html`<tr><td colSpan=${8+visibleSemLabels.length} class="p-6 text-center text-slate-500">No hay historial de fincas ${typeLabel.toLowerCase()} para ${provLabel}.</td></tr>`:viewOcHist.map(r=>html`<tr key=${r.id} class="text-center bg-white hover:bg-slate-50"><td class="border border-slate-200 p-1.5 font-bold text-slate-800">${r.oc}</td><td class="border border-slate-200 p-1.5 text-left font-bold text-slate-800">${r.finca}</td><td class="border border-slate-200 p-1.5">${fmtN(r.cant)}</td>${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-200 p-1.5">${fmtN(r.bySem[s])}</td>`)}<td class="border border-slate-200 p-1.5">${fmtN(r.delivered)}</td><td class="border border-slate-200 p-1.5">${r.pct}%</td><td class=${'border border-slate-200 p-1.5 font-bold '+(r.pend>0?'bg-amber-100 text-amber-800':'bg-emerald-100 text-emerald-800')}>${fmtN(r.pend)}</td><td class="border border-slate-200 p-1.5">${r.ordenPend}</td><td class="border border-slate-200 p-1.5"><button onClick=${()=>delOcItem(r.id)} class="text-slate-400 hover:text-red-600 transition-colors" title="Eliminar cupo">${Ic('trash',14)}</button></td></tr>`)}</tbody></table></div>`}
 </div>`}
 
 ${tab==='desp'&&html`<div key="view-desp">
