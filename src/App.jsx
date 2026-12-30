@@ -373,44 +373,11 @@ ${delP&&html`<span key="prov-del" class="flex items-center gap-2 text-sm bg-slat
 ${newP===null?html`<button key="prov-new-btn" onClick=${()=>{setNewP('');setEdP(null);setDelP(false)}} class="flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-bold border-2 border-dashed bg-white" style=${{color:dark?DARK:BLUE,borderColor:dark?DARK:BLUE}}>${Ic('plus',14)} Nuevo Proveedor</button>`
 :html`<span key="prov-new-form" class="flex gap-1"><input autoFocus placeholder="Nombre del proveedor" value=${newP} onChange=${e=>setNewP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')addProv();if(e.key==='Escape')setNewP(null)}} class=${sel}/><button onClick=${addProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:dark?DARK:BLUE}}>Guardar</button><button onClick=${()=>setNewP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}</div>`;
 
-/* ---- Exportar Excel completo (6 pestañas, factura arriba de BTOS, flechita desplegable en TABLERO!C3, fórmulas y autofiltros) ---- */
+/* ---- Exportar Excel (Orden: Control de OC -> Programación de Despachos -> Aspersión) ---- */
 async function exportX(){try{
 const wb=new ExcelJS.Workbook();const th={style:'thin',color:{argb:'FF000000'}},med={style:'medium',color:{argb:'FF000000'}},bd={top:th,left:th,bottom:th,right:th};
 const put=(ws,r,c,v,o={})=>{const x=ws.getCell(r,c);x.value=v;x.border=o.bt?{top:th,bottom:med,left:th,right:th}:bd;x.alignment={horizontal:o.l?'left':'center',vertical:'middle',wrapText:true};x.font={name:'Calibri',size:o.sz||11,bold:!!o.b,color:{argb:o.col||'FF000000'}};if(o.bg)x.fill={type:'pattern',pattern:'solid',fgColor:{argb:o.bg}};if(o.nf)x.numFmt=o.nf};
 const G='FFD9D9D9',Y='FFFFFF00',DKA='FF2C4A63',HDRA='FF2E5E82',PND='FFFFF2CC',OKC='FFE2EFDA',TOTBG='FFEDF2F7';
-
-// Hoja 1: Programacion_Despachos
-const w1=wb.addWorksheet('Programacion_Despachos');w1.getColumn(1).width=8;
-for(let d=0;d<5;d++){[10,10,14,23].forEach((w,i)=>w1.getColumn(2+d*4+i).width=w);for(let i=0;i<4;i++)put(w1,2,2+d*4+i,null,{b:1,bg:Y});w1.mergeCells(2,2+d*4,2,5+d*4);w1.getCell(2,2+d*4).value=D[d]}
-for(let c=1;c<=21;c++)put(w1,1,c,null,{b:1,bg:'FF0054A6',col:'FFFFFFFF',sz:12});w1.mergeCells(1,1,1,21);w1.getCell(1,1).value=`PROGRAMACIÓN DE DESPACHOS (${provLabel}) - AÑO ${activeYr}`;w1.getRow(1).height=24;put(w1,2,1,null);w1.getRow(2).height=18;
-let wks=weeks.filter(w=>[0,1,2,3,4].some(d=>getDesp(dm,w.n,d).length));if(!wks.length&&weeks.length)wks=[fw||weeks[0]];
-let r=3;wks.forEach(w=>{const n=Math.max(6,...[0,1,2,3,4].map(d=>getDesp(dm,w.n,d).length));
-put(w1,r,1,'SEM',{b:1,bg:G});for(let d=0;d<5;d++){put(w1,r,2+d*4,'PLACAS',{b:1,bg:G});put(w1,r,3+d*4,'OC',{b:1,bg:G});put(w1,r,4+d*4,'BTOS',{b:1,bg:G});put(w1,r,5+d*4,`${D[d]} ${fX(addD(w.start,d))}`,{b:1,bg:G})}
-w1.getRow(r).height=32;const top=r+1;
-for(let i=0;i<n;i++){
-  put(w1,top+i,1,null,{b:1});
-  let hasFac=false;
-  for(let d=0;d<5;d++){
-    const e=getDesp(dm,w.n,d)[i]||{};
-    const fac=(e.factura||'').trim();
-    const bv=e.btos!==undefined&&e.btos!==''&&!isNaN(+e.btos)?+e.btos:(e.btos||null);
-    if(fac)hasFac=true;
-    const btoCell=fac?(bv!==null?`${fac}\n${bv}`:fac):bv;
-    put(w1,top+i,2+d*4,e.placa||null,{l:1});
-    put(w1,top+i,3+d*4,e.oc||null,{b:1});
-    put(w1,top+i,4+d*4,btoCell,{b:1,nf:fac?undefined:'#,##0',sz:fac?10:11});
-    put(w1,top+i,5+d*4,e.finca||null,{b:1,l:1});
-  }
-  if(hasFac)w1.getRow(top+i).height=30;
-}
-w1.mergeCells(top,1,top+n-1,1);w1.getCell(top,1).value=w.n;r=top+n});
-
-// Hoja 2: Programa_Aspersion
-const w2=wb.addWorksheet('Programa_Aspersion');[12,18,18,18,18,18,18,18].forEach((w,i)=>w2.getColumn(i+1).width=w);
-for(let c=1;c<=8;c++)put(w2,1,c,null,{b:1,bg:'FF0054A6',col:'FFFFFFFF',sz:12});w2.mergeCells('A1:H1');w2.getCell('A1').value=`PROGRAMA DE ASPERSIÓN SEMANAL - ${activeYr}`;w2.getRow(1).height=24;
-['SEMANAS',...D].forEach((h,i)=>put(w2,2,i+1,h,{b:1,bg:Y}));
-let q=3;weeks.forEach(w=>{const n=Math.max(0,...D.map((_,d)=>getRestr(w.n,d).length));for(let i=0;i<n;i++){put(w2,q,1,`SEM ${w.n}`,{b:1});D.forEach((_,d)=>put(w2,q,2+d,getRestr(w.n,d)[i]||null));q++}});
-w2.autoFilter='A2:H2';
 
 const sCols=activeSemLabels;
 const entColIdx=4+sCols.length;
@@ -419,7 +386,7 @@ const pendColLet=colLet(entColIdx+2);
 const lastSemLet=colLet(3+sCols.length);
 const maxHistRow=Math.max(3,2+ocHist.length);
 
-// Hoja 3: PENDIENTES
+// 1. Control de OC: PENDIENTES
 const w3=wb.addWorksheet('PENDIENTES');
 const hdr3=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND'];
 hdr3.forEach((_,i)=>w3.getColumn(i+1).width=i===1?22:14);
@@ -434,7 +401,7 @@ put(w3,tr3,1,'',{bg:TOTBG,bt:1});put(w3,tr3,2,'TOTAL PENDIENTE:',{b:1,bg:TOTBG,b
 sCols.forEach((sl,si)=>put(w3,tr3,4+si,totPend.bySem[sl]||0,{b:1,bg:TOTBG,nf:'#,##0',bt:1}));
 put(w3,tr3,entColIdx,totPend.delivered,{b:1,bg:TOTBG,nf:'#,##0',bt:1});put(w3,tr3,entColIdx+1,totPend.pct/100,{b:1,bg:TOTBG,nf:'0%',bt:1});put(w3,tr3,entColIdx+2,totPend.pend,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
 
-// Hoja 4: TABLERO (con flechita desplegable en C3 y fórmulas dinámicas)
+// 2. Control de OC: TABLERO (con flechita desplegable en C3 y fórmulas dinámicas)
 const w4=wb.addWorksheet('TABLERO');
 const hdr4=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND'];
 const maxRows4=Math.max(1,...uniqueOcs.map(o=>ocHist.filter(x=>x.oc===o).length),5);
@@ -466,7 +433,7 @@ const cTotPct=w4.getCell(tr4,entColIdx+1);cTotPct.value={formula:`=IF(C${tr4}=0,
 const cTotPend=w4.getCell(tr4,entColIdx+2);cTotPend.value={formula:`=SUM(${pendColLet}6:${pendColLet}${tr4-1})`};cTotPend.fill={type:'pattern',pattern:'solid',fgColor:{argb:TOTBG}};cTotPend.border={top:th,bottom:med,left:th,right:th};cTotPend.alignment={horizontal:'center',vertical:'middle'};cTotPend.font={name:'Calibri',size:11,bold:true};cTotPend.numFmt='#,##0';
 w4.addConditionalFormatting({ref:`${pendColLet}6:${pendColLet}${tr4-1}`,rules:[{type:'cellIs',operator:'greaterThan',formulae:[0],style:{fill:{type:'pattern',pattern:'solid',fgColor:{argb:PND}},font:{bold:true,color:{argb:'FF000000'}}}},{type:'cellIs',operator:'equal',formulae:[0],style:{fill:{type:'pattern',pattern:'solid',fgColor:{argb:OKC}},font:{bold:true,color:{argb:'FF006100'}}}}]});
 
-// Hoja 5: HISTORIAL (con autofiltros y fórmulas)
+// 3. Control de OC: HISTORIAL (con autofiltros y fórmulas)
 const w5=wb.addWorksheet('HISTORIAL');
 const hdr5=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND','ORDEN_PEND'];
 hdr5.forEach((_,i)=>w5.getColumn(i+1).width=i===1?22:14);
@@ -483,7 +450,7 @@ const cOr=w5.getCell(rn,entColIdx+3);cOr.value={formula:`=IF(${pendColLet}${rn}>
 });
 w5.autoFilter={from:{row:2,column:1},to:{row:Math.max(2,2+ocHist.length),column:hdr5.length}};
 
-// Hoja 6: LISTA_OC (alimenta la flechita desplegable de TABLERO!C3)
+// 4. Control de OC: LISTA_OC (alimenta la flechita desplegable de TABLERO!C3)
 const w6=wb.addWorksheet('LISTA_OC');
 for(let c=1;c<=5;c++)put(w6,1,c,null,{b:1,bg:DKA,col:'FFFFFFFF',sz:12});
 w6.mergeCells('A1:E1');w6.getCell('A1').value=`RESUMEN DE ÓRDENES DE COMPRA - ${provLabel}`;w6.getRow(1).height=24;
@@ -496,9 +463,42 @@ const cD=w6.getCell(rn,4);cD.value={formula:`=MAX(0,B${rn}-C${rn})`};cD.border=b
 const cE=w6.getCell(rn,5);cE.value={formula:`=IF(A${rn}="","",IF(D${rn}<=0,"AGOTADA","EN PROCESO"))`};cE.border=bd;cE.alignment={horizontal:'center',vertical:'middle'};cE.font={name:'Calibri',size:11,bold:true};cE.fill={type:'pattern',pattern:'solid',fgColor:{argb:row.estado==='AGOTADA'?OKC:PND}};
 });
 
+// 5. Programacion_Despachos
+const w1=wb.addWorksheet('Programacion_Despachos');w1.getColumn(1).width=8;
+for(let d=0;d<5;d++){[10,10,14,23].forEach((w,i)=>w1.getColumn(2+d*4+i).width=w);for(let i=0;i<4;i++)put(w1,2,2+d*4+i,null,{b:1,bg:Y});w1.mergeCells(2,2+d*4,2,5+d*4);w1.getCell(2,2+d*4).value=D[d]}
+for(let c=1;c<=21;c++)put(w1,1,c,null,{b:1,bg:'FF0054A6',col:'FFFFFFFF',sz:12});w1.mergeCells(1,1,1,21);w1.getCell(1,1).value=`PROGRAMACIÓN DE DESPACHOS (${provLabel}) - AÑO ${activeYr}`;w1.getRow(1).height=24;put(w1,2,1,null);w1.getRow(2).height=18;
+let wks=weeks.filter(w=>[0,1,2,3,4].some(d=>getDesp(dm,w.n,d).length));if(!wks.length&&weeks.length)wks=[fw||weeks[0]];
+let r=3;wks.forEach(w=>{const n=Math.max(6,...[0,1,2,3,4].map(d=>getDesp(dm,w.n,d).length));
+put(w1,r,1,'SEM',{b:1,bg:G});for(let d=0;d<5;d++){put(w1,r,2+d*4,'PLACAS',{b:1,bg:G});put(w1,r,3+d*4,'OC',{b:1,bg:G});put(w1,r,4+d*4,'BTOS',{b:1,bg:G});put(w1,r,5+d*4,`${D[d]} ${fX(addD(w.start,d))}`,{b:1,bg:G})}
+w1.getRow(r).height=32;const top=r+1;
+for(let i=0;i<n;i++){
+  put(w1,top+i,1,null,{b:1});
+  let hasFac=false;
+  for(let d=0;d<5;d++){
+    const e=getDesp(dm,w.n,d)[i]||{};
+    const fac=(e.factura||'').trim();
+    const bv=e.btos!==undefined&&e.btos!==''&&!isNaN(+e.btos)?+e.btos:(e.btos||null);
+    if(fac)hasFac=true;
+    const btoCell=fac?(bv!==null?`${fac}\n${bv}`:fac):bv;
+    put(w1,top+i,2+d*4,e.placa||null,{l:1});
+    put(w1,top+i,3+d*4,e.oc||null,{b:1});
+    put(w1,top+i,4+d*4,btoCell,{b:1,nf:fac?undefined:'#,##0',sz:fac?10:11});
+    put(w1,top+i,5+d*4,e.finca||null,{b:1,l:1});
+  }
+  if(hasFac)w1.getRow(top+i).height=30;
+}
+w1.mergeCells(top,1,top+n-1,1);w1.getCell(top,1).value=w.n;r=top+n});
+
+// 6. Programa_Aspersion
+const w2=wb.addWorksheet('Programa_Aspersion');[12,18,18,18,18,18,18,18].forEach((w,i)=>w2.getColumn(i+1).width=w);
+for(let c=1;c<=8;c++)put(w2,1,c,null,{b:1,bg:'FF0054A6',col:'FFFFFFFF',sz:12});w2.mergeCells('A1:H1');w2.getCell('A1').value=`PROGRAMA DE ASPERSIÓN SEMANAL - ${activeYr}`;w2.getRow(1).height=24;
+['SEMANAS',...D].forEach((h,i)=>put(w2,2,i+1,h,{b:1,bg:Y}));
+let q=3;weeks.forEach(w=>{const n=Math.max(0,...D.map((_,d)=>getRestr(w.n,d).length));for(let i=0;i<n;i++){put(w2,q,1,`SEM ${w.n}`,{b:1});D.forEach((_,d)=>put(w2,q,2+d,getRestr(w.n,d)[i]||null));q++}});
+w2.autoFilter='A2:H2';
+
 const buf=await wb.xlsx.writeBuffer();const fn=`BANASAN_${provLabel.replace(/\s+/g,'_')}_Control_OC_${activeYr}.xlsx`;
 const u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const lk=document.createElement('a');lk.href=u;lk.download=fn;document.body.appendChild(lk);lk.click();lk.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);
-setToast(`Excel generado para ${provLabel} con 6 pestañas, facturas en BTOS, fórmulas y lista desplegable en TABLERO!C3.`)}
+setToast(`Excel generado para ${provLabel}: Control de OC → Despachos → Aspersión.`)}
 catch(e){setToast(e&&e.code==='declined'?'Descarga cancelada.':'No se pudo exportar: '+((e&&e.message)||e))}}
 
 const vis=weeks.filter(w=>(!flt||w.n===+flt)&&(!onlyB||D.some((_,d)=>getRestr(w.n,d).length)));
@@ -520,7 +520,7 @@ return html`<${EB}><div class="notranslate"><style>${CSS}</style>
 </div>${toast&&html`<div class="max-w-7xl mx-auto px-4 pb-2 text-sm text-blue-800 flex gap-2 items-center">${toast}<button onClick=${()=>setToast('')}>${Ic('x',14)}</button></div>`}</header>
 
 <main class="max-w-7xl mx-auto px-4 py-5">
-<div class="flex gap-1 mb-0 flex-wrap">${Tab('carga','1 · Carga de archivos')}${Tab('asp','Hoja 1 · Programa de Aspersión')}${Tab('desp','Hoja 2 · Programación de Despachos')}${Tab('oc','Hoja 3 · Control de OC',DARK)}</div>
+<div class="flex gap-1 mb-0 flex-wrap">${Tab('carga','1 · Carga de archivos')}${Tab('asp','Hoja 1 · Programa de Aspersión')}${Tab('oc','Hoja 2 · Control de OC',DARK)}${Tab('desp','Hoja 3 · Programación de Despachos')}</div>
 <div class="bg-slate-50 border border-slate-200 rounded-b-xl rounded-tr-xl p-4">
 
 ${tab==='carga'&&html`<div key="view-carga" class="grid md:grid-cols-2 gap-4">
@@ -551,32 +551,6 @@ ${!weeks.length?html`<div class="p-6 text-center text-slate-500">Primero carga e
 ${D.map((_,d)=>{const a=getRestr(w.n,d);return html`<td key=${d} class="border border-slate-300 align-top p-1 min-w-[125px]">
 ${a.map(f=>html`<span key=${f} class="inline-flex items-center gap-1 m-0.5 px-2 py-0.5 rounded text-xs font-bold text-white bg-red-600">${f}<button onClick=${()=>rm(w.n,d,f)}>${Ic('x',12)}</button></span>`)}
 <select class="text-xs w-full mt-1 border rounded text-slate-400 bg-white" value="" onChange=${e=>add(w.n,d,e.target.value)}><option value="">+ agregar</option>${ALL.filter(f=>!a.includes(f)).map(f=>html`<option key=${f} value=${f}>${f}</option>`)}</select></td>`})}</tr>`)}</tbody></table></div>`}
-</div>`}
-
-${tab==='desp'&&html`<div key="view-desp">
-<${ProvBar}/>
-${!weeks.length?html`<div class="p-6 text-center text-slate-500">Primero carga el calendario (pestaña 1).</div>`:html`
-<div class="bg-white border rounded-lg p-3 mb-3"><div class="grid grid-cols-2 md:grid-cols-8 gap-2 items-end text-sm">
-<label class="md:col-span-2 font-bold">Semana (${activeYr})<select class=${sel+' w-full font-normal'} value=${form.w} onChange=${e=>setF('w',e.target.value)}>${weeks.map(w=>html`<option key=${w.n} value=${w.n}>${wl(w)}</option>`)}</select></label>
-<label class="font-bold">Día<select class=${sel+' w-full font-normal'} value=${form.d} onChange=${e=>setF('d',e.target.value)}>${DL.slice(0,5).map((x,i)=>html`<option key=${i} value=${i}>${x}${fw?' '+fR(addD(fw.start,i)):''}</option>`)}</select></label>
-<label class="font-bold">Placas<input class=${sel+' w-full font-normal'} placeholder="WNQ-072" value=${form.placa} onChange=${e=>setF('placa',e.target.value)}/></label>
-<label class="font-bold">OC<input class=${sel+' w-full font-normal'} placeholder="40449" value=${form.oc} onChange=${e=>setF('oc',e.target.value)}/></label>
-<label class="font-bold">Factura <span class="font-normal text-slate-400">(opc.)</span><input class=${sel+' w-full font-normal'} placeholder="FE. No 50123" value=${form.factura} onChange=${e=>setF('factura',e.target.value)}/></label>
-<label class="font-bold">Bultos (BTOS)<input type="number" min="0" class=${sel+' w-full font-normal'} placeholder="630" value=${form.btos} onChange=${e=>setF('btos',e.target.value)}/></label>
-<label class="font-bold">Finca destino<select class=${sel+' w-full font-normal '+(live?'border-red-600 bg-red-50 text-red-700':'')} value=${form.finca} onChange=${e=>setF('finca',e.target.value)}><option value="">Seleccionar…</option>
-<optgroup label="Orgánicas">${ORG.map(f=>html`<option key=${f}>${f}</option>`)}</optgroup><optgroup label="Convencionales">${CONV.map(f=>html`<option key=${f}>${f}</option>`)}</optgroup></select></label></div>
-<div class="mt-3 flex flex-wrap items-center gap-3"><button onClick=${reg} class="flex items-center gap-1 px-4 py-2 rounded-lg text-white font-bold" style=${{background:BLUE}}>${Ic('plus',16)} Registrar despacho</button>
-${live&&!err&&html`<span class="text-red-600 text-sm font-bold">${Ic('warn',16,'inline')} Finca en aspersión este día.</span>`}
-${ok&&html`<span class="text-emerald-700 text-sm font-bold">${ok}</span>`}</div>
-${err&&html`<div class="mt-3 rounded-lg bg-red-600 text-white font-bold px-4 py-3">${err}</div>`}</div>
-<div class="overflow-x-auto bg-white border rounded"><table class="border-collapse w-full" style=${{minWidth:1320}}><thead>
-<tr><th colSpan="21" class="text-white py-2 text-base" style=${{background:BLUE}}>PROGRAMACIÓN DE DESPACHOS (${provLabel}) - ${activeYr}</th></tr><tr><th class="border border-slate-400"></th>${DL.slice(0,5).map(x=>html`<th key=${x} colSpan="4" class="border border-slate-400 py-1" style=${{background:'#FFFF00'}}>${x.replace('É','E')}</th>`)}</tr>
-<tr><th class="border border-slate-400 bg-slate-300 px-2">SEM</th>${[0,1,2,3,4].map(d=>html`<${React.Fragment} key=${d}><th class="border border-slate-400 bg-slate-300 px-1">PLACAS</th><th class="border border-slate-400 bg-slate-300 px-1">OC</th><th class="border border-slate-400 bg-slate-300 px-1">BTOS</th><th class="border border-slate-400 bg-slate-300 px-1">${fw?D[d]+' '+fX(addD(fw.start,d)):D[d]}</th><//>`)}</tr></thead>
-<tbody>${Array.from({length:nrows},(_,i)=>html`<tr key=${i}>${i===0&&html`<td rowSpan=${nrows} class="border border-slate-400 text-center font-bold text-lg w-12">${fw?fw.n:''}</td>`}
-${[0,1,2,3,4].map(d=>{const k=keyFor(fw?fw.n:0,d),e=getDesp(dm,fw?fw.n:0,d)[i];const bad=e&&getRestr(fw?fw.n:0,d).includes(e.finca);
-return html`<${React.Fragment} key=${d}><td class=${'border border-slate-300 h-7 '+(e&&!e.placa?'bg-amber-50':'')}>${e&&html`<input value=${e.placa} placeholder="placa" onChange=${ev=>setE(k,i,{placa:ev.target.value.toUpperCase()})} class="w-full px-1 bg-transparent outline-none focus:bg-yellow-50" style=${{minWidth:75}}/>`}</td><td class="border border-slate-300 font-bold text-center">${e&&html`<input value=${e.oc} onChange=${ev=>setE(k,i,{oc:ev.target.value})} class="w-full px-1 bg-transparent outline-none text-center font-bold focus:bg-yellow-50" style=${{minWidth:55}}/>`}</td>
-<td class="border border-slate-300 text-center p-0.5 align-middle" style=${{minWidth:88}}>${e&&html`<div class="flex flex-col leading-tight"><input value=${e.factura||''} placeholder="FE. No..." onChange=${ev=>setE(k,i,{factura:ev.target.value})} class="w-full px-0.5 text-[10px] text-slate-600 font-semibold text-center bg-transparent outline-none focus:bg-yellow-50 border-b border-dashed border-slate-200 placeholder:text-slate-300"/><input type="number" min="0" value=${e.btos||''} placeholder="0" onChange=${ev=>setE(k,i,{btos:ev.target.value})} class="w-full px-0.5 bg-transparent outline-none text-center font-bold focus:bg-yellow-50"/></div>`}</td>
-<td class=${'border border-slate-300 px-1 font-bold '+(e?(bad?'bg-red-600 text-white':bdg(e.finca)):'')}>${e&&html`<span class="flex justify-between gap-1">${e.finca}<button onClick=${()=>delE(k,i)}>${Ic('x',12)}</button></span>`}</td><//>`})}</tr>`)}</tbody></table></div>`}
 </div>`}
 
 ${tab==='oc'&&html`<div key="view-oc" class="space-y-4">
@@ -661,6 +635,32 @@ ${ocSub==='hist'&&html`<div class="overflow-x-auto bg-white border border-slate-
 <thead><tr><th colSpan=${8+visibleSemLabels.length} class="py-2 text-white text-sm" style=${{background:DARK}}>HISTORIAL COMPLETO DE OC — ${provLabel}</th></tr>
 <tr class="text-white" style=${{background:HDR}}><th class="p-2 border border-slate-500">OC</th><th class="p-2 border border-slate-500">FINCA</th><th class="p-2 border border-slate-500">CANT. OC</th>${visibleSemLabels.map(s=>html`<th key=${s} class="p-2 border border-slate-500">${s}</th>`)}<th class="p-2 border border-slate-500">BTOS ENTREGADOS</th><th class="p-2 border border-slate-500">%</th><th class="p-2 border border-slate-500">PEND</th><th class="p-2 border border-slate-500">ORDEN_PEND</th><th class="p-2 border border-slate-500"></th></tr></thead>
 <tbody>${ocHist.map(r=>html`<tr key=${r.id} class="text-center bg-white hover:bg-slate-50"><td class="border border-slate-200 p-1.5 font-bold text-slate-800">${r.oc}</td><td class="border border-slate-200 p-1.5 text-left font-bold text-slate-800">${r.finca}</td><td class="border border-slate-200 p-1.5">${fmtN(r.cant)}</td>${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-200 p-1.5">${fmtN(r.bySem[s])}</td>`)}<td class="border border-slate-200 p-1.5">${fmtN(r.delivered)}</td><td class="border border-slate-200 p-1.5">${r.pct}%</td><td class=${'border border-slate-200 p-1.5 font-bold '+(r.pend>0?'bg-amber-100 text-amber-800':'bg-emerald-100 text-emerald-800')}>${fmtN(r.pend)}</td><td class="border border-slate-200 p-1.5">${r.ordenPend}</td><td class="border border-slate-200 p-1.5"><button onClick=${()=>delOcItem(r.id)} class="text-slate-400 hover:text-red-600 transition-colors" title="Eliminar cupo">${Ic('trash',14)}</button></td></tr>`)}</tbody></table></div>`}
+</div>`}
+
+${tab==='desp'&&html`<div key="view-desp">
+<${ProvBar}/>
+${!weeks.length?html`<div class="p-6 text-center text-slate-500">Primero carga el calendario (pestaña 1).</div>`:html`
+<div class="bg-white border rounded-lg p-3 mb-3"><div class="grid grid-cols-2 md:grid-cols-8 gap-2 items-end text-sm">
+<label class="md:col-span-2 font-bold">Semana (${activeYr})<select class=${sel+' w-full font-normal'} value=${form.w} onChange=${e=>setF('w',e.target.value)}>${weeks.map(w=>html`<option key=${w.n} value=${w.n}>${wl(w)}</option>`)}</select></label>
+<label class="font-bold">Día<select class=${sel+' w-full font-normal'} value=${form.d} onChange=${e=>setF('d',e.target.value)}>${DL.slice(0,5).map((x,i)=>html`<option key=${i} value=${i}>${x}${fw?' '+fR(addD(fw.start,i)):''}</option>`)}</select></label>
+<label class="font-bold">Placas<input class=${sel+' w-full font-normal'} placeholder="WNQ-072" value=${form.placa} onChange=${e=>setF('placa',e.target.value)}/></label>
+<label class="font-bold">OC<input class=${sel+' w-full font-normal'} placeholder="40449" value=${form.oc} onChange=${e=>setF('oc',e.target.value)}/></label>
+<label class="font-bold">Factura <span class="font-normal text-slate-400">(opc.)</span><input class=${sel+' w-full font-normal'} placeholder="FE. No 50123" value=${form.factura} onChange=${e=>setF('factura',e.target.value)}/></label>
+<label class="font-bold">Bultos (BTOS)<input type="number" min="0" class=${sel+' w-full font-normal'} placeholder="630" value=${form.btos} onChange=${e=>setF('btos',e.target.value)}/></label>
+<label class="font-bold">Finca destino<select class=${sel+' w-full font-normal '+(live?'border-red-600 bg-red-50 text-red-700':'')} value=${form.finca} onChange=${e=>setF('finca',e.target.value)}><option value="">Seleccionar…</option>
+<optgroup label="Orgánicas">${ORG.map(f=>html`<option key=${f}>${f}</option>`)}</optgroup><optgroup label="Convencionales">${CONV.map(f=>html`<option key=${f}>${f}</option>`)}</optgroup></select></label></div>
+<div class="mt-3 flex flex-wrap items-center gap-3"><button onClick=${reg} class="flex items-center gap-1 px-4 py-2 rounded-lg text-white font-bold" style=${{background:BLUE}}>${Ic('plus',16)} Registrar despacho</button>
+${live&&!err&&html`<span class="text-red-600 text-sm font-bold">${Ic('warn',16,'inline')} Finca en aspersión este día.</span>`}
+${ok&&html`<span class="text-emerald-700 text-sm font-bold">${ok}</span>`}</div>
+${err&&html`<div class="mt-3 rounded-lg bg-red-600 text-white font-bold px-4 py-3">${err}</div>`}</div>
+<div class="overflow-x-auto bg-white border rounded"><table class="border-collapse w-full" style=${{minWidth:1320}}><thead>
+<tr><th colSpan="21" class="text-white py-2 text-base" style=${{background:BLUE}}>PROGRAMACIÓN DE DESPACHOS (${provLabel}) - ${activeYr}</th></tr><tr><th class="border border-slate-400"></th>${DL.slice(0,5).map(x=>html`<th key=${x} colSpan="4" class="border border-slate-400 py-1" style=${{background:'#FFFF00'}}>${x.replace('É','E')}</th>`)}</tr>
+<tr><th class="border border-slate-400 bg-slate-300 px-2">SEM</th>${[0,1,2,3,4].map(d=>html`<${React.Fragment} key=${d}><th class="border border-slate-400 bg-slate-300 px-1">PLACAS</th><th class="border border-slate-400 bg-slate-300 px-1">OC</th><th class="border border-slate-400 bg-slate-300 px-1">BTOS</th><th class="border border-slate-400 bg-slate-300 px-1">${fw?D[d]+' '+fX(addD(fw.start,d)):D[d]}</th><//>`)}</tr></thead>
+<tbody>${Array.from({length:nrows},(_,i)=>html`<tr key=${i}>${i===0&&html`<td rowSpan=${nrows} class="border border-slate-400 text-center font-bold text-lg w-12">${fw?fw.n:''}</td>`}
+${[0,1,2,3,4].map(d=>{const k=keyFor(fw?fw.n:0,d),e=getDesp(dm,fw?fw.n:0,d)[i];const bad=e&&getRestr(fw?fw.n:0,d).includes(e.finca);
+return html`<${React.Fragment} key=${d}><td class=${'border border-slate-300 h-7 '+(e&&!e.placa?'bg-amber-50':'')}>${e&&html`<input value=${e.placa} placeholder="placa" onChange=${ev=>setE(k,i,{placa:ev.target.value.toUpperCase()})} class="w-full px-1 bg-transparent outline-none focus:bg-yellow-50" style=${{minWidth:75}}/>`}</td><td class="border border-slate-300 font-bold text-center">${e&&html`<input value=${e.oc} onChange=${ev=>setE(k,i,{oc:ev.target.value})} class="w-full px-1 bg-transparent outline-none text-center font-bold focus:bg-yellow-50" style=${{minWidth:55}}/>`}</td>
+<td class="border border-slate-300 text-center p-0.5 align-middle" style=${{minWidth:88}}>${e&&html`<div class="flex flex-col leading-tight"><input value=${e.factura||''} placeholder="FE. No..." onChange=${ev=>setE(k,i,{factura:ev.target.value})} class="w-full px-0.5 text-[10px] text-slate-600 font-semibold text-center bg-transparent outline-none focus:bg-yellow-50 border-b border-dashed border-slate-200 placeholder:text-slate-300"/><input type="number" min="0" value=${e.btos||''} placeholder="0" onChange=${ev=>setE(k,i,{btos:ev.target.value})} class="w-full px-0.5 bg-transparent outline-none text-center font-bold focus:bg-yellow-50"/></div>`}</td>
+<td class=${'border border-slate-300 px-1 font-bold '+(e?(bad?'bg-red-600 text-white':bdg(e.finca)):'')}>${e&&html`<span class="flex justify-between gap-1">${e.finca}<button onClick=${()=>delE(k,i)}>${Ic('x',12)}</button></span>`}</td><//>`})}</tr>`)}</tbody></table></div>`}
 </div>`}
 
 </div></main></div><//>`}
