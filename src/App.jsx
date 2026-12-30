@@ -423,7 +423,7 @@ put(w3,tr3,1,'',{bg:TOTBG,bt:1});put(w3,tr3,2,'TOTAL PENDIENTE:',{b:1,bg:TOTBG,b
 sCols.forEach((sl,si)=>put(w3,tr3,4+si,totPend.bySem[sl]||0,{b:1,bg:TOTBG,nf:'#,##0',bt:1}));
 put(w3,tr3,entColIdx,totPend.delivered,{b:1,bg:TOTBG,nf:'#,##0',bt:1});put(w3,tr3,entColIdx+1,totPend.pct/100,{b:1,bg:TOTBG,nf:'0%',bt:1});put(w3,tr3,entColIdx+2,totPend.pend,{b:1,bg:TOTBG,nf:'#,##0',bt:1});
 
-// 2. Control de OC: TABLERO (con flechita desplegable en C3 y fórmulas dinámicas)
+// 2. Control de OC: TABLERO (con flechita desplegable en C3 y fórmulas AGGREGATE no matriciales)
 const w4=wb.addWorksheet('TABLERO');
 const hdr4=['OC','FINCA','CANT. OC',...sCols,'BTOS ENTREGADOS','%','PEND'];
 const maxRows4=Math.max(1,...uniqueOcs.map(o=>ocHist.filter(x=>x.oc===o).length),5);
@@ -441,7 +441,7 @@ hdr4.forEach((h,i)=>put(w4,5,i+1,h,{b:1,bg:HDRA,col:'FFFFFFFF'}));w4.getRow(5).h
 for(let idx=0;idx<maxRows4;idx++){
   const rn=6+idx,occ=idx+1;
   const cA=w4.getCell(rn,1);cA.value={formula:`=IFERROR(IF(COUNTIF(HISTORIAL!$A$3:$A$${maxHistRow},$C$3)>=${occ},$C$3,""),"")`};cA.border=bd;cA.alignment={horizontal:'center',vertical:'middle'};cA.font={name:'Calibri',size:11};
-  const cB=w4.getCell(rn,2);cB.value={formula:`=IF($A${rn}="","",IFERROR(INDEX(HISTORIAL!$B$3:$B$${maxHistRow},SMALL(IF(HISTORIAL!$A$3:$A$${maxHistRow}=$C$3,ROW(HISTORIAL!$A$3:$A$${maxHistRow})-2),${occ})),""))`};cB.border=bd;cB.alignment={horizontal:'left',vertical:'middle'};cB.font={name:'Calibri',size:11};
+  const cB=w4.getCell(rn,2);cB.value={formula:`=IF($A${rn}="","",IFERROR(INDEX(HISTORIAL!$B$3:$B$${maxHistRow},AGGREGATE(15,6,(ROW(HISTORIAL!$A$3:$A$${maxHistRow})-2)/(HISTORIAL!$A$3:$A$${maxHistRow}=$C$3),${occ})),""))`};cB.border=bd;cB.alignment={horizontal:'left',vertical:'middle'};cB.font={name:'Calibri',size:11};
   const cC=w4.getCell(rn,3);cC.value={formula:`=IF($A${rn}="","",SUMIFS(HISTORIAL!$C$3:$C$${maxHistRow},HISTORIAL!$A$3:$A$${maxHistRow},$A${rn},HISTORIAL!$B$3:$B$${maxHistRow},$B${rn}))`};cC.border=bd;cC.alignment={horizontal:'center',vertical:'middle'};cC.numFmt='#,##0';cC.font={name:'Calibri',size:11};
   sCols.forEach((sl,si)=>{const cl=colLet(4+si);const cS=w4.getCell(rn,4+si);cS.value={formula:`=IF($A${rn}="","",SUMIFS(HISTORIAL!$${cl}$3:$${cl}$${maxHistRow},HISTORIAL!$A$3:$A$${maxHistRow},$A${rn},HISTORIAL!$B$3:$B$${maxHistRow},$B${rn}))`};cS.border=bd;cS.alignment={horizontal:'center',vertical:'middle'};cS.numFmt='#,##0';cS.font={name:'Calibri',size:11}});
   const cEnt=w4.getCell(rn,entColIdx);cEnt.value={formula:`=IF($A${rn}="","",SUM(D${rn}:${lastSemLet}${rn}))`};cEnt.border=bd;cEnt.alignment={horizontal:'center',vertical:'middle'};cEnt.numFmt='#,##0';cEnt.font={name:'Calibri',size:11};
