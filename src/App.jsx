@@ -386,18 +386,18 @@ const tableroTitle=viewCurSelOc==='ALL'?`TODAS LAS OC (${typeLabel}) — ${provL
 const toggleOc=oc=>setExpOc(m=>({...m,[oc]:!m[oc]}));
 const SemToggleBtn=()=>hiddenSemCount>0?html`<button onClick=${()=>setShowAllSems(v=>!v)} class="px-2.5 py-1 text-xs rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">${showAllSems?'Ocultar anteriores ▶':`◀ Ver ${hiddenSemCount} sem. anteriores`}</button>`:null;
 const TypeSwitch=()=>html`<div class="inline-flex items-center rounded border border-slate-300 bg-white overflow-hidden text-xs font-bold shadow-sm">
-  <button onClick=${()=>{setOcType('ORG');setRowOcMap({});setExpOc({})}} class=${'px-3 py-1.5 flex items-center gap-1 '+(ocType==='ORG'?'text-white':'text-slate-600 hover:bg-slate-100')} style=${ocType==='ORG'?{background:HDR}:{}}>Orgánicas (${ocHist.filter(r=>ORG.includes(r.finca)).length})</button>
-  <button onClick=${()=>{setOcType('CONV');setRowOcMap({});setExpOc({})}} class=${'px-3 py-1.5 flex items-center gap-1 border-l border-slate-300 '+(ocType==='CONV'?'text-white':'text-slate-600 hover:bg-slate-100')} style=${ocType==='CONV'?{background:HDR}:{}}>▸ Convencionales (${ocHist.filter(r=>CONV.includes(r.finca)).length})</button>
+  <button onClick=${()=>{setOcType('ORG');setRowOcMap({});setExpOc({})}} class=${'px-3 py-1.5 flex items-center gap-1 '+(ocType==='ORG'?'text-white':'text-slate-600 hover:bg-slate-100')} style=${ocType==='ORG'?{background:BLUE}:{}}>Orgánicas (${ocHist.filter(r=>ORG.includes(r.finca)).length})</button>
+  <button onClick=${()=>{setOcType('CONV');setRowOcMap({});setExpOc({})}} class=${'px-3 py-1.5 flex items-center gap-1 border-l border-slate-300 '+(ocType==='CONV'?'text-white':'text-slate-600 hover:bg-slate-100')} style=${ocType==='CONV'?{background:BLUE}:{}}>▸ Convencionales (${ocHist.filter(r=>CONV.includes(r.finca)).length})</button>
 </div>`;
 
 /* ---- Barra reutilizable de Proveedores ---- */
-const ProvBar=({dark=false})=>html`<div class="flex flex-wrap items-center gap-2 mb-3"><span class="font-bold text-sm text-slate-700">Proveedor:</span>
-${safeProvs.map(p=>html`<button key=${'prov-'+p} onClick=${()=>{setAp(p);setEdP(null);setDelP(false);setNewP(null);setErr('');setOk('');setOcMsg('');setRowOcMap({});setExpOc({});setShowAllSems(false)}} class=${'px-3 py-1.5 rounded-full text-sm font-bold border '+(ap===p?'text-white':'bg-white text-slate-600')} style=${ap===p?{background:dark?DARK:BLUE,borderColor:dark?DARK:BLUE}:{}}>${p}</button>`)}
+const ProvBar=()=>html`<div class="flex flex-wrap items-center gap-2 mb-3"><span class="font-bold text-sm text-slate-700">Proveedor:</span>
+${safeProvs.map(p=>html`<button key=${'prov-'+p} onClick=${()=>{setAp(p);setEdP(null);setDelP(false);setNewP(null);setErr('');setOk('');setOcMsg('');setRowOcMap({});setExpOc({});setShowAllSems(false)}} class=${'px-3 py-1.5 rounded-full text-sm font-bold border '+(ap===p?'text-white':'bg-white text-slate-600')} style=${ap===p?{background:BLUE,borderColor:BLUE}:{}}>${p}</button>`)}
 ${ap&&edP===null&&!delP&&html`<span key="prov-actions" class="flex gap-1"><button title="Editar nombre" onClick=${()=>{setEdP(ap);setNewP(null)}} class="p-1.5 rounded border bg-white text-slate-600 hover:bg-slate-100">${Ic('pencil',15)}</button><button title="Eliminar proveedor" onClick=${()=>{setDelP(true);setNewP(null)}} class="p-1.5 rounded border bg-white text-slate-600 hover:bg-slate-100 hover:text-red-600 hover:bg-red-50">${Ic('trash',15)}</button></span>`}
-${edP!==null&&html`<span key="prov-edit" class="flex gap-1"><input autoFocus value=${edP} onChange=${e=>setEdP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')renProv();if(e.key==='Escape')setEdP(null)}} class=${sel}/><button onClick=${renProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:dark?DARK:BLUE}}>Guardar</button><button onClick=${()=>setEdP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}
+${edP!==null&&html`<span key="prov-edit" class="flex gap-1"><input autoFocus value=${edP} onChange=${e=>setEdP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')renProv();if(e.key==='Escape')setEdP(null)}} class=${sel}/><button onClick=${renProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:BLUE}}>Guardar</button><button onClick=${()=>setEdP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}
 ${delP&&html`<span key="prov-del" class="flex items-center gap-2 text-sm bg-slate-100 border border-slate-300 rounded px-2 py-1">¿Eliminar <b>${ap}</b> y sus OC?<button onClick=${delProv} class="px-2 py-0.5 rounded bg-red-600 text-white font-bold">Sí</button><button onClick=${()=>setDelP(false)} class="px-2 text-slate-600">No</button></span>`}
-${newP===null?html`<button key="prov-new-btn" onClick=${()=>{setNewP('');setEdP(null);setDelP(false)}} class="flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-bold border-2 border-dashed bg-white" style=${{color:dark?DARK:BLUE,borderColor:dark?DARK:BLUE}}>${Ic('plus',14)} Nuevo Proveedor</button>`
-:html`<span key="prov-new-form" class="flex gap-1"><input autoFocus placeholder="Nombre del proveedor" value=${newP} onChange=${e=>setNewP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')addProv();if(e.key==='Escape')setNewP(null)}} class=${sel}/><button onClick=${addProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:dark?DARK:BLUE}}>Guardar</button><button onClick=${()=>setNewP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}</div>`;
+${newP===null?html`<button key="prov-new-btn" onClick=${()=>{setNewP('');setEdP(null);setDelP(false)}} class="flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-bold border-2 border-dashed bg-white" style=${{color:BLUE,borderColor:BLUE}}>${Ic('plus',14)} Nuevo Proveedor</button>`
+:html`<span key="prov-new-form" class="flex gap-1"><input autoFocus placeholder="Nombre del proveedor" value=${newP} onChange=${e=>setNewP(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')addProv();if(e.key==='Escape')setNewP(null)}} class=${sel}/><button onClick=${addProv} class="px-3 rounded text-white text-sm font-bold" style=${{background:BLUE}}>Guardar</button><button onClick=${()=>setNewP(null)} class="px-2 text-slate-500">${Ic('x',16)}</button></span>`}</div>`;
 
 /* ---- Exportar Excel (Orden: Control de OC -> Programación de Despachos -> Aspersión) ---- */
 async function exportX(){try{
@@ -576,7 +576,7 @@ setToast(`Excel generado para ${provLabel}: Control de OC → Despachos → Aspe
 catch(e){setToast(e&&e.code==='declined'?'Descarga cancelada.':'No se pudo exportar: '+((e&&e.message)||e))}}
 
 const vis=weeks.filter(w=>(!flt||w.n===+flt)&&(!onlyB||D.some((_,d)=>getRestr(w.n,d).length)));
-const Tab=(k,t,bg=BLUE)=>html`<button key=${'tab-'+k} onClick=${()=>setTab(k)} class=${'px-4 py-2 rounded-t-lg font-bold text-sm border-b-4 '+(tab===k?'text-white':'bg-white text-slate-600 border-transparent hover:bg-slate-50')} style=${tab===k?{background:bg,borderColor:YEL}:{}}>${t}</button>`;
+const Tab=(k,t)=>html`<button key=${'tab-'+k} onClick=${()=>setTab(k)} class=${'px-4 py-2 rounded-t-lg font-bold text-sm border-b-4 '+(tab===k?'text-white':'bg-white text-slate-600 border-transparent hover:bg-slate-50')} style=${tab===k?{background:BLUE,borderColor:YEL}:{}}>${t}</button>`;
 const sel='border border-slate-300 rounded px-2 py-1.5 text-sm bg-white';
 const nrows=Math.max(6,...[0,1,2,3,4].map(d=>getDesp(dm,fw?fw.n:0,d).length));
 const savedYrs=Object.keys(calendars).map(Number).sort();
@@ -595,7 +595,7 @@ return html`<${EB}><div class="notranslate"><style>${CSS}</style>
 </div>${toast&&html`<div class="max-w-7xl mx-auto px-4 pb-2 text-sm text-blue-800 flex gap-2 items-center">${toast}<button onClick=${()=>setToast('')}>${Ic('x',14)}</button></div>`}</header>
 
 <main class="max-w-7xl mx-auto px-4 py-5">
-<div class="flex gap-1 mb-0 flex-wrap">${Tab('carga','1 · Carga de archivos')}${Tab('asp','Hoja 1 · Programa de Aspersión')}${Tab('oc','Hoja 2 · Control de OC',DARK)}${Tab('desp','Hoja 3 · Programación de Despachos')}</div>
+<div class="flex gap-1 mb-0 flex-wrap">${Tab('carga','1 · Carga de archivos')}${Tab('asp','Hoja 1 · Programa de Aspersión')}${Tab('oc','Hoja 2 · Control de OC')}${Tab('desp','Hoja 3 · Programación de Despachos')}</div>
 <div class="bg-slate-50 border border-slate-200 rounded-b-xl rounded-tr-xl p-4">
 
 ${tab==='carga'&&html`<div key="view-carga" class="grid md:grid-cols-2 gap-4">
@@ -629,19 +629,19 @@ ${a.map(f=>html`<span key=${f} class="inline-flex items-center gap-1 m-0.5 px-2 
 </div>`}
 
 ${tab==='oc'&&html`<div key="view-oc" class="space-y-4">
-<${ProvBar} dark=${true}/>
+<${ProvBar}/>
 <div class="bg-white border border-slate-300 rounded-lg p-3 shadow-sm"><div class="font-bold text-sm mb-2" style=${{color:DARK}}>Registrar cupo inicial de Orden de Compra (OC) — Proveedor: ${provLabel}</div>
 <div class="flex flex-wrap gap-2 items-end text-sm">
 <label class="font-bold text-slate-700">OC<input class=${sel+' block w-32 font-normal'} placeholder="40449" value=${ocForm.oc} onChange=${e=>setOcForm(f=>({...f,oc:e.target.value}))}/></label>
 <label class="font-bold text-slate-700">Finca<select class=${sel+' block font-normal'} value=${ocForm.finca} onChange=${e=>setOcForm(f=>({...f,finca:e.target.value}))}><option value="">Seleccionar…</option><optgroup label="Orgánicas">${ORG.map(f=>html`<option key=${f}>${f}</option>`)}</optgroup><optgroup label="Convencionales">${CONV.map(f=>html`<option key=${f}>${f}</option>`)}</optgroup></select></label>
 <label class="font-bold text-slate-700">Cant. OC (Bultos)<input type="number" min="1" class=${sel+' block w-32 font-normal'} placeholder="1284" value=${ocForm.cant} onChange=${e=>setOcForm(f=>({...f,cant:e.target.value}))}/></label>
-<button onClick=${addOcItem} class="px-4 py-1.5 rounded text-white font-bold hover:opacity-90" style=${{background:DARK}}>${Ic('plus',14,'inline')} Guardar cupo OC</button>
+<button onClick=${addOcItem} class="px-4 py-1.5 rounded text-white font-bold hover:opacity-90" style=${{background:BLUE}}>${Ic('plus',14,'inline')} Guardar cupo OC</button>
 ${ocMsg&&html`<span class="text-xs font-bold text-slate-700">${ocMsg}</span>`}
 </div></div>
 
 <div class="flex flex-wrap items-center justify-between gap-2">
   <div class="flex gap-1.5 flex-wrap items-center">
-  ${[['lista','Lista de OC / Pendientes ('+viewOcPend.length+')'],['tablero','Tablero por OC'],['hist','Historial']].map(([k,l])=>html`<button key=${k} onClick=${()=>setOcSub(k)} class=${'px-3 py-1.5 rounded text-xs font-bold border '+(ocSub===k?'text-white':'bg-white text-slate-700 border-slate-300 hover:bg-slate-100')} style=${ocSub===k?{background:DARK,borderColor:DARK}:{}}>${l}</button>`)}
+  ${[['lista','Lista de OC / Pendientes ('+viewOcPend.length+')'],['tablero','Tablero por OC'],['hist','Historial']].map(([k,l])=>html`<button key=${k} onClick=${()=>setOcSub(k)} class=${'px-3 py-1.5 rounded text-xs font-bold border '+(ocSub===k?'text-white':'bg-white text-slate-700 border-slate-300 hover:bg-slate-100')} style=${ocSub===k?{background:BLUE,borderColor:BLUE}:{}}>${l}</button>`)}
   </div>
   <div class="flex gap-2 flex-wrap items-center">
     <${TypeSwitch}/>
