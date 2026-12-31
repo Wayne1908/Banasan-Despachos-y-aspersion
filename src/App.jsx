@@ -304,6 +304,10 @@ else{setOcs(a=>[...a,{id:Date.now()+Math.random(),prov:ap,oc,finca,cant}]);setOc
 setOcType(CONV.includes(finca)?'CONV':'ORG');
 setSelOc(oc);
 setOcForm(f=>({...f,cant:''}))};
+const updateOcCant=(id,raw)=>{
+  const val=raw===''?0:Math.max(0,parseInt(raw,10)||0);
+  setOcs(a=>a.map(x=>x.id===id?{...x,cant:val}:x));
+};
 const delOcItem=id=>setOcs(a=>a.filter(x=>x.id!==id));
 
 const provOcs=ocs.filter(x=>(x.prov||'')===ap);
@@ -576,6 +580,7 @@ const Tab=(k,t,bg=BLUE)=>html`<button key=${'tab-'+k} onClick=${()=>setTab(k)} c
 const sel='border border-slate-300 rounded px-2 py-1.5 text-sm bg-white';
 const nrows=Math.max(6,...[0,1,2,3,4].map(d=>getDesp(dm,fw?fw.n:0,d).length));
 const savedYrs=Object.keys(calendars).map(Number).sort();
+const editCant=(id,cant)=>html`<input type="number" min="0" value=${cant} onChange=${e=>updateOcCant(id,e.target.value)} title="Editar cantidad de OC" class="w-20 px-1.5 py-0.5 text-center border border-transparent hover:border-slate-300 focus:border-blue-500 rounded bg-transparent focus:bg-yellow-50 outline-none font-bold"/>`;
 
 if(cloud==='cargando')return html`<div class="p-10 text-center text-slate-500 notranslate"><style>${CSS}</style>Cargando datos desde la nube…</div>`;
 const stTxt={cargando:'Cargando…',guardando:'Guardando...',guardado:'Guardado en la nube ✓',error:cloud==='error'?'Sin conexión con la nube':'No se pudo guardar en la nube'}[st];
@@ -662,10 +667,10 @@ ${ocSub==='lista'&&html`<div class="overflow-x-auto bg-white border border-slate
       <td class=${'border border-slate-200 p-2 font-bold '+(r.estado==='AGOTADA'?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800')}>${r.estado}</td>
     </tr>
     ${isOpen&&html`<tr><td colSpan="5" class="bg-slate-100 p-3 border border-slate-300">
-      <div class="text-xs font-bold mb-1.5 text-slate-700">Fincas pendientes de la OC ${r.oc} (${r.pendRows.length}):</div>
+      <div class="text-xs font-bold mb-1.5 text-slate-700">Fincas pendientes de la OC ${r.oc} (${r.pendRows.length}) — puedes editar CANT. OC directamente:</div>
       <div class="overflow-x-auto bg-white border border-slate-300 rounded"><table class="w-full border-collapse">
         <thead><tr class="text-white text-xs" style=${{background:HDR}}><th class="p-1.5 border border-slate-500">FINCA</th><th class="p-1.5 border border-slate-500">CANT. OC</th>${visibleSemLabels.map(s=>html`<th key=${s} class="p-1.5 border border-slate-500">${s}</th>`)}<th class="p-1.5 border border-slate-500">BTOS ENTREGADOS</th><th class="p-1.5 border border-slate-500">%</th><th class="p-1.5 border border-slate-500">PEND</th></tr></thead>
-        <tbody>${r.pendRows.map(pr=>html`<tr key=${pr.id} class="text-center text-xs bg-white"><td class="border border-slate-200 p-1.5 text-left font-bold text-slate-800">${pr.finca}</td><td class="border border-slate-200 p-1.5">${fmtN(pr.cant)}</td>${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-200 p-1.5">${fmtN(pr.bySem[s])}</td>`)}<td class="border border-slate-200 p-1.5 font-bold">${fmtN(pr.delivered)}</td><td class="border border-slate-200 p-1.5">${pr.pct}%</td><td class="border border-slate-200 p-1.5 font-bold bg-amber-100 text-amber-800">${fmtN(pr.pend)}</td></tr>`)}</tbody>
+        <tbody>${r.pendRows.map(pr=>html`<tr key=${pr.id} class="text-center text-xs bg-white"><td class="border border-slate-200 p-1.5 text-left font-bold text-slate-800">${pr.finca}</td><td class="border border-slate-200 p-1">${editCant(pr.id,pr.cant)}</td>${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-200 p-1.5">${fmtN(pr.bySem[s])}</td>`)}<td class="border border-slate-200 p-1.5 font-bold">${fmtN(pr.delivered)}</td><td class="border border-slate-200 p-1.5">${pr.pct}%</td><td class="border border-slate-200 p-1.5 font-bold bg-amber-100 text-amber-800">${fmtN(pr.pend)}</td></tr>`)}</tbody>
         <tfoot><tr class="text-center text-xs font-bold bg-slate-200 text-slate-900"><td class="border border-slate-300 p-1.5 text-right">TOTAL PENDIENTE OC ${r.oc}:</td><td class="border border-slate-300 p-1.5">${fmtN(subTot.cant)}</td>${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-300 p-1.5">${fmtN(subTot.bySem[s])}</td>`)}<td class="border border-slate-300 p-1.5">${fmtN(subTot.delivered)}</td><td class="border border-slate-300 p-1.5">${subTot.pct}%</td><td class="border border-slate-300 p-1.5">${fmtN(subTot.pend)}</td></tr></tfoot>
       </table></div>
     </td></tr>`}
@@ -693,7 +698,7 @@ ${ocSub==='tablero'&&html`<div class="bg-white border border-slate-300 rounded s
       ${altOcs.length>1?html`<select class="border border-slate-300 rounded px-1.5 py-0.5 text-xs font-bold bg-white cursor-pointer" value=${r.oc} onChange=${e=>setRowOcMap(m=>({...m,[r._baseId]:e.target.value}))}>${altOcs.map(o=>html`<option key=${o} value=${o}>${o}</option>`)}</select>`:r.oc}
     </td>
     <td class="border border-slate-200 p-1.5 text-left font-bold text-slate-800">${r.finca}</td>
-    <td class="border border-slate-200 p-1.5">${fmtN(r.cant)}</td>
+    <td class="border border-slate-200 p-1">${editCant(r.id,r.cant)}</td>
     ${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-200 p-1.5">${fmtN(r.bySem[s])}</td>`)}
     <td class="border border-slate-200 p-1.5">${fmtN(r.delivered)}</td>
     <td class="border border-slate-200 p-1.5">${r.pct}%</td>
@@ -707,7 +712,7 @@ ${viewTableroRows.map(r=>html`<div key=${'bar-'+r._baseId+'-'+r.oc} class="text-
 ${ocSub==='hist'&&html`<div class="overflow-x-auto bg-white border border-slate-300 rounded shadow-sm"><table class="w-full border-collapse">
 <thead><tr><th colSpan=${8+visibleSemLabels.length} class="py-2 text-white text-sm" style=${{background:DARK}}>HISTORIAL COMPLETO DE OC (${typeLabel}) — ${provLabel}</th></tr>
 <tr class="text-white" style=${{background:HDR}}><th class="p-2 border border-slate-500">OC</th><th class="p-2 border border-slate-500">FINCA</th><th class="p-2 border border-slate-500">CANT. OC</th>${visibleSemLabels.map(s=>html`<th key=${s} class="p-2 border border-slate-500">${s}</th>`)}<th class="p-2 border border-slate-500">BTOS ENTREGADOS</th><th class="p-2 border border-slate-500">%</th><th class="p-2 border border-slate-500">PEND</th><th class="p-2 border border-slate-500">ORDEN_PEND</th><th class="p-2 border border-slate-500"></th></tr></thead>
-<tbody>${viewOcHist.length===0?html`<tr><td colSpan=${8+visibleSemLabels.length} class="p-6 text-center text-slate-500">No hay historial de fincas ${typeLabel.toLowerCase()} para ${provLabel}.</td></tr>`:viewOcHist.map(r=>html`<tr key=${r.id} class="text-center bg-white hover:bg-slate-50"><td class="border border-slate-200 p-1.5 font-bold text-slate-800">${r.oc}</td><td class="border border-slate-200 p-1.5 text-left font-bold text-slate-800">${r.finca}</td><td class="border border-slate-200 p-1.5">${fmtN(r.cant)}</td>${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-200 p-1.5">${fmtN(r.bySem[s])}</td>`)}<td class="border border-slate-200 p-1.5">${fmtN(r.delivered)}</td><td class="border border-slate-200 p-1.5">${r.pct}%</td><td class=${'border border-slate-200 p-1.5 font-bold '+(r.pend>0?'bg-amber-100 text-amber-800':'bg-emerald-100 text-emerald-800')}>${fmtN(r.pend)}</td><td class="border border-slate-200 p-1.5">${r.ordenPend}</td><td class="border border-slate-200 p-1.5"><button onClick=${()=>delOcItem(r.id)} class="text-slate-400 hover:text-red-600 transition-colors" title="Eliminar cupo">${Ic('trash',14)}</button></td></tr>`)}</tbody></table></div>`}
+<tbody>${viewOcHist.length===0?html`<tr><td colSpan=${8+visibleSemLabels.length} class="p-6 text-center text-slate-500">No hay historial de fincas ${typeLabel.toLowerCase()} para ${provLabel}.</td></tr>`:viewOcHist.map(r=>html`<tr key=${r.id} class="text-center bg-white hover:bg-slate-50"><td class="border border-slate-200 p-1.5 font-bold text-slate-800">${r.oc}</td><td class="border border-slate-200 p-1.5 text-left font-bold text-slate-800">${r.finca}</td><td class="border border-slate-200 p-1">${editCant(r.id,r.cant)}</td>${visibleSemLabels.map(s=>html`<td key=${s} class="border border-slate-200 p-1.5">${fmtN(r.bySem[s])}</td>`)}<td class="border border-slate-200 p-1.5">${fmtN(r.delivered)}</td><td class="border border-slate-200 p-1.5">${r.pct}%</td><td class=${'border border-slate-200 p-1.5 font-bold '+(r.pend>0?'bg-amber-100 text-amber-800':'bg-emerald-100 text-emerald-800')}>${fmtN(r.pend)}</td><td class="border border-slate-200 p-1.5">${r.ordenPend}</td><td class="border border-slate-200 p-1.5"><button onClick=${()=>delOcItem(r.id)} class="text-slate-400 hover:text-red-600 transition-colors" title="Eliminar cupo">${Ic('trash',14)}</button></td></tr>`)}</tbody></table></div>`}
 </div>`}
 
 ${tab==='desp'&&html`<div key="view-desp">
